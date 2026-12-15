@@ -24,7 +24,7 @@ MAXN 模式下，双路图像输入实测 **`27.8 ms（36.0 Hz）`**，三路图
 
 <p align="center">
   <a href="https://veryhappybeaver.github.io/ThorInfer/#rollouts">
-    <img src="showcase/assets/race/wallclock_race_keyframe.png" alt="Jetson AGX Thor（MAXN）下 30 Hz 与 20 Hz 连续重规划推理速度模拟对比" width="100%">
+    <img src="showcase/assets/race/wallclock_race_keyframe_zh.png" alt="Jetson AGX Thor（MAXN）下 30 Hz 与 20 Hz 连续重规划推理速度模拟对比" width="100%">
   </a>
 </p>
 
