@@ -1,0 +1,99 @@
+# Python bytecode and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Packaging and native build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+*.whl
+*.so
+*.pyd
+*.o
+*.a
+CMakeFiles/
+CMakeCache.txt
+.ninja_deps
+.ninja_log
+
+# Tool caches, tests, and coverage
+.cache/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+.tox/
+.nox/
+.hypothesis/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Local environment settings; keep shareable templates
+.env
+.env.*
+!.env.example
+!.env.template
+
+# Model weights, datasets, and runtime outputs (repository root)
+/checkpoints/*
+!/checkpoints/SHA256SUMS
+/data/
+/dataset/**
+!/dataset/pi05_libero/
+!/dataset/pi05_libero/README.md
+!/dataset/pi05_libero/manifest.json
+!/dataset/pi05_libero/baseline_actions.npz
+!/dataset/pi05_libero/libero_10/
+!/dataset/pi05_libero/libero_goal/
+!/dataset/pi05_libero/libero_object/
+!/dataset/pi05_libero/libero_spatial/
+!/dataset/pi05_libero/*/task_0[0-9]/
+!/dataset/pi05_libero/*/task_0[0-9]/observation.npz
+/datasets/
+/outputs/
+/results/
+/logs/
+/wandb/
+/experiments/
+*.log
+
+# Temporary directories at any depth
+temp/
+
+# GPU profiling traces and stray binary model/engine artifacts
+*.nsys-rep
+*.qdrep
+*.ncu-rep
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.safetensors
+*.onnx
+*.onnx.data
+*.engine
+.hf_meta/
+
+# Local secrets and credentials
+*.pem
+*.key
+.hf_token
+*.token
+
+# Editor and OS files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini

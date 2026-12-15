@@ -1,0 +1,36 @@
+[project]
+name = "thorinfer-libero"
+version = "0.1.0"
+description = "Isolated LIBERO simulation client on Jetson Thor"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "libero",
+    "openpi-client",
+    "robosuite==1.4.1",
+    "mujoco==2.3.7",
+    "numpy==1.26.4",
+    "torch==2.5.1",  # CPU wheel on aarch64; LIBERO loads initial states with torch.
+    "numba==0.61.2",
+    "opencv-python==4.11.0.86",
+    "bddl==1.0.1",
+    "future==1.0.0",
+    "easydict==1.13",
+    "gym==0.25.2",
+    "cloudpickle==2.2.1",
+    "pyyaml==6.0.2",
+    "imageio==2.37.0",
+    "imageio-ffmpeg==0.6.0",
+    "matplotlib==3.10.8",
+    "tyro==0.9.35",
+    "tqdm==4.67.1",
+]
+
+[tool.uv]
+package = false
+python-preference = "only-managed"
+link-mode = "copy"
+environments = ["sys_platform == 'linux' and platform_machine == 'aarch64'"]
+
+[tool.uv.sources]
+libero = { path = "../../third_party/libero", editable = true }
+openpi-client = { path = "../../third_party/openpi/packages/openpi-client", editable = true }

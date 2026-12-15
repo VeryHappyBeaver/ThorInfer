@@ -1,0 +1,57 @@
+[project]
+name = "thorinfer-nvidia"
+version = "0.1.0"
+description = "Isolated NVIDIA pi0.5 FP8 export and TensorRT environment on Thor"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "openpi",
+    "openpi-client",
+    "lerobot",
+    "torch==2.9.1",
+    "torchvision==0.24.1",
+    "jax==0.5.3",
+    "numpy==1.26.4",
+    "opencv-python-headless==4.11.0.86",
+    "tensorrt-cu13==10.16.1.11",
+    "tensorrt-cu13-libs==10.16.1.11",  # Fetch the actual wheel, not PyPI wheel-stub.
+    "nvidia-modelopt[onnx]==0.43.0",
+    "onnx==1.19.1",
+    "onnxscript==0.5.3",
+    "onnx-ir==0.1.10",
+    "nvtx",
+    "ninja==1.13.2",
+]
+
+[tool.uv]
+package = false
+python-preference = "only-managed"
+link-mode = "copy"
+environments = ["sys_platform == 'linux' and platform_machine == 'aarch64'"]
+override-dependencies = [
+    "torch==2.9.1",      # Existing Thor CUDA 13 build; upstream OpenPI pins 2.7.1.
+    "jax==0.5.3",        # CPU JAX for checkpoint handling; no CUDA 12 extra.
+    "ml-dtypes==0.5.3",  # ONNX 1.19 needs >=0.5; isolated from baseline's 0.4.1.
+    "tensorstore==0.1.74",
+]
+exclude-dependencies = ["gym-aloha", "opencv-python"]
+# PyArrow 26 imports require NumPy 2, while OpenPI requires NumPy <2.
+# Pinned LeRobot expects list columns; datasets >=4 returns Column objects.
+constraint-dependencies = ["pyarrow<26", "datasets<4"]
+
+[tool.uv.sources]
+openpi = { path = "../../third_party/openpi", editable = true }
+openpi-client = { path = "../../third_party/openpi/packages/openpi-client", editable = true }
+lerobot = { git = "https://github.com/huggingface/lerobot", rev = "0cf864870cf29f4738d3ade893e6fd13fbd7cdb5" }
+torch = { index = "pytorch-cu130" }
+torchvision = { index = "pytorch-cu130" }
+tensorrt-cu13-libs = { index = "nvidia" }
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[[tool.uv.index]]
+name = "nvidia"
+url = "https://pypi.nvidia.com"
+explicit = true

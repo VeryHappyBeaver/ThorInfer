@@ -1,0 +1,109 @@
+--- a/deployment_scripts/calibration_data.py
++++ b/deployment_scripts/calibration_data.py
+@@ -1,12 +1,15 @@
+ #!/usr/bin/env python3
+ """Calibration data loading utilities for FP8/NVFP4 quantization."""
++
++from bisect import bisect_right
++from itertools import accumulate
+ 
+ import torch
+ from torch.utils.data import Dataset, DataLoader
+ 
+ from openpi.training import config as _config
+ from openpi.policies import policy_config
+-from lerobot.datasets.lerobot_dataset import LeRobotDataset
++from lerobot.common.datasets.lerobot_dataset import LeRobotDataset, LeRobotDatasetMetadata
+ 
+ 
+ class CalibrationDataset(Dataset):
+@@ -44,11 +47,27 @@
+ 
+         print(f"  Loading {num_samples} calibration samples from dataset...")
+         repo_id = config_obj.data.repo_id
+-        self.lerobot_dataset = LeRobotDataset(repo_id)
+-
+-        step_size = max(len(self.lerobot_dataset) // num_samples, 1)
+-        self.sample_indices = list(range(0, min(len(self.lerobot_dataset), num_samples * step_size), step_size))
++        metadata = LeRobotDatasetMetadata(repo_id)
++        step_size = max(metadata.total_frames // num_samples, 1)
++        global_indices = list(range(0, min(metadata.total_frames, num_samples * step_size), step_size))
++        episode_ids = sorted(metadata.episodes)
++        episode_ends = list(accumulate(metadata.episodes[i]["length"] for i in episode_ids))
++        selected_positions = sorted({bisect_right(episode_ends, i) for i in global_indices})
++        selected_episodes = [episode_ids[i] for i in selected_positions]
++        self.lerobot_dataset = LeRobotDataset(repo_id, episodes=selected_episodes)
++        local_starts = {}
++        local_offset = 0
++        for position in selected_positions:
++            local_starts[position] = local_offset
++            local_offset += metadata.episodes[episode_ids[position]]["length"]
++        self.sample_indices = []
++        for index in global_indices:
++            position = bisect_right(episode_ends, index)
++            global_start = episode_ends[position - 1] if position else 0
++            self.sample_indices.append(local_starts[position] + index - global_start)
++        self.global_indices = global_indices
+         self.num_samples = len(self.sample_indices)
++        print(f"  Selected {len(selected_episodes)} episodes; global frame indices: {global_indices}")
+ 
+         print(f"  Calibration dataset ready with {self.num_samples} samples (dtype: {compute_dtype})")
+ 
+@@ -102,6 +121,8 @@
+         """
+         data_idx = self.sample_indices[idx]
+         data = self.lerobot_dataset[data_idx]
++        if int(data["index"]) != self.global_indices[idx]:
++            raise RuntimeError("Calibration subset changed the official global sample index")
+ 
+         sample = {
+             "observation/image": data["image"],
+@@ -144,7 +165,10 @@
+         compute_dtype: Dtype for tensors (default: torch.float16)
+ 
+     Returns:
+-        DataLoader for calibration data, or None if loading fails
++        DataLoader for real calibration data.
++
++    Raises:
++        RuntimeError: If real calibration data cannot be loaded.
+     """
+ 
+     try:
+@@ -168,7 +192,5 @@
+         return data_loader
+ 
+     except Exception as e:
+-        print(f"  Warning: Failed to load dataset: {e}")
+-        print("  Falling back to dummy inputs for calibration")
+-        return None
++        raise RuntimeError("Real calibration data is required; refusing dummy-input fallback") from e
+ 
+--- a/deployment_scripts/pi05_inference.py
++++ b/deployment_scripts/pi05_inference.py
+@@ -7,7 +7,7 @@
+ import numpy as np
+ import nvtx
+ import torch
+-from lerobot.datasets.lerobot_dataset import LeRobotDataset
++from lerobot.common.datasets.lerobot_dataset import LeRobotDataset
+ from openpi.policies import policy_config
+ from openpi.policies.aloha_policy import make_aloha_example
+ from openpi.policies.droid_policy import make_droid_example
+--- a/deployment_scripts/pytorch_to_onnx.py
++++ b/deployment_scripts/pytorch_to_onnx.py
+@@ -796,10 +796,11 @@
+             with torch.no_grad():
+                 for batch_idx, (observation, noise) in enumerate(calibration_data):
+                     try:
+-                        mdl.sample_actions(device, observation, noise=noise, num_steps=num_steps)
++                        actions = mdl.sample_actions(device, observation, noise=noise, num_steps=num_steps)
++                        if not torch.isfinite(actions).all():
++                            raise RuntimeError("Calibration produced non-finite actions")
+                     except Exception as e:  # noqa: BLE001
+-                        print(f"    Warning: Calibration batch {batch_idx} forward failed: {e}")
+-                        continue
++                        raise RuntimeError(f"Calibration batch {batch_idx} forward failed") from e
+                     if (batch_idx + 1) % 10 == 0:
+                         print(f"    Processed {batch_idx + 1}/{num_samples} calibration samples")
+     else:

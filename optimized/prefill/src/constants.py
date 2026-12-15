@@ -1,0 +1,9 @@
+"""Fixed prefill dimensions."""
+
+IMG2_SEQ_LEN = 712
+IMG3_SEQ_LEN = 968
+NUM_LAYERS = 18
+HIDDEN_SIZE = 2048
+FFN_SIZE = 16384
+NUM_Q_HEADS = 8
+HEAD_DIM = 256

@@ -1,0 +1,47 @@
+[project]
+name = "thorinfer"
+version = "0.1.0"
+description = "Pi0.5 inference and optimization on NVIDIA Jetson Thor"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "openpi",
+    "openpi-client",
+    "lerobot",
+    "torch==2.9.1",
+    "torchvision==0.24.1",
+    "jax==0.5.3",
+    "numpy==1.26.4",
+    "opencv-python-headless==4.11.0.86",
+    "ninja==1.13.2",
+    "quack-kernels==0.6.5",
+    "flash-attn-4",
+    "nvidia-cutlass-dsl[cu13]==4.8.0",
+]
+
+[tool.uv]
+package = false
+python-preference = "only-managed"
+# Keep patches local to .venv, without changing uv's shared package cache.
+link-mode = "copy"
+environments = ["sys_platform == 'linux' and platform_machine == 'aarch64'"]
+override-dependencies = [
+    "torch==2.9.1",       # CUDA 13 build for Thor; upstream pins 2.7.1.
+    "jax==0.5.3",         # CPU JAX; drop upstream's cuda12 extra.
+    "ml-dtypes==0.4.1",   # Match OpenPI's own resolver overrides.
+    "tensorstore==0.1.74",
+]
+# This environment runs inference, not ALOHA or GUI applications.
+exclude-dependencies = ["gym-aloha", "opencv-python"]
+
+[tool.uv.sources]
+flash-attn-4 = { git = "https://github.com/Dao-AILab/flash-attention", rev = "eed1971f5132630dc296fe37601e834d4b57a248", subdirectory = "flash_attn/cute" }
+openpi = { path = "third_party/openpi", editable = true }
+openpi-client = { path = "third_party/openpi/packages/openpi-client", editable = true }
+lerobot = { git = "https://github.com/huggingface/lerobot", rev = "0cf864870cf29f4738d3ade893e6fd13fbd7cdb5" }
+torch = { index = "pytorch-cu130" }
+torchvision = { index = "pytorch-cu130" }
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true

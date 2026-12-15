@@ -1,0 +1,632 @@
+# Modifications Copyright (c) 2026 JL Zhan.
+# Copyright (c) 2025 - 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: BSD-3-Clause
+# See ../../../THIRD_PARTY_NOTICES.txt
+
+import cuda.bindings.driver as cuda
+import cutlass
+import cutlass.cute as cute
+import cutlass.pipeline as pipeline
+from cutlass.pipeline import pipeline_init_arrive, pipeline_init_wait
+import cutlass.utils as utils
+import cutlass.utils.blackwell_helpers as blackwell
+from cutlass.cute.nvgpu import cpasync, tcgen05
+
+from optimized.prefill.src.constants import HIDDEN_SIZE, IMG3_SEQ_LEN as SEQ_LEN
+from optimized.prefill.src.cute_utils import WarpGroupBarrier, compile_linear, evict_first_policy, run_dual_stream
+from optimized.prefill.src.linear import LinearKernel
+
+
+class OMainKernel(LinearKernel):
+    """Main branch: 4 active (2, 2, 1) 4-CTA W-multicast clusters (16 SMs), BN=256.
+
+    Three-image O projection (SEQ_LEN=968, HIDDEN_SIZE=2048 -> 8 M-pairs x 4 token panels,
+    K=16 tiles) runs across all 20 SMs via two concurrent CUDA-graph kernels:
+      - OMainKernel: (2, 2, 1) x 4 clusters (16 SMs), 2-way hardware W multicast, twin
+        clusters bz=0/1 on W3[0..5), W0..W2 across (N0,N1)/(N2,N3) and bz=2/3 on
+        W7[0..5), W4..W6 (53 W-K steps/cluster), L2::evict_first(W), true double-buffered
+        TMEM (512 cols), ab_stages=6, output_stages=3, epi_n=32.
+      - OSideKernel: (2, 1, 1) x 2 clusters (4 SMs), remaining W3[5..16) and W7[5..16)
+        across N0..N3 (44 tile-K steps) finishing ahead of Main with zero tail drag.
+
+    Split producers W3[0..5) and W7[0..5) execute as segment 0 (~2.5 us) far ahead of
+    OSideKernel's TMA Reduce-Add for deterministic ordering and zero atomic contention.
+    Both branches issue griddepcontrol_launch_dependents() at W4 entry so downstream
+    post-LN overlaps its dead qkv_bf16+qkv_fp8 CCTL.E.RML2 discard under PDL.
+    """
+
+    def __init__(self, pdl=True):
+        super().__init__(
+            HIDDEN_SIZE,
+            HIDDEN_SIZE,
+            seq_len=SEQ_LEN,
+            add_residual=True,
+            token_tile=256,
+            operand_stages=6,
+            cluster_size=2,
+            use_two_cta=True,
+            pdl=pdl,
+        )
+        self.cluster_n = 2
+        self.cluster_count = 4
+        self.k_split = 5
+        self.epi_n = 32
+        self.output_stages = 3
+
+    @cute.jit
+    def _make_operands(self, x: cute.Tensor, weight: cute.Tensor):
+        mma = blackwell.make_trivial_tiled_mma(
+            x.element_type,
+            x.element_type,
+            tcgen05.OperandMajorMode.K,
+            tcgen05.OperandMajorMode.K,
+            cutlass.Float32,
+            tcgen05.CtaGroup.TWO,
+            self.mma_tile[:2],
+        )
+        cluster = cute.tiled_divide(cute.make_layout((2, self.cluster_n, 1)), (mma.thr_id.shape,))
+        unit_cluster = cute.tiled_divide(cute.make_layout((2, 1, 1)), (mma.thr_id.shape,))
+        sa = blackwell.make_smem_layout_a(mma, self.mma_tile, x.element_type, self.ab_stages)
+        sb = blackwell.make_smem_layout_b(mma, self.mma_tile, x.element_type, self.b_stages)
+        atom_a, ta = cute.nvgpu.make_tiled_tma_atom_A(
+            cpasync.CopyBulkTensorTileG2SMulticastOp(tcgen05.CtaGroup.TWO),
+            weight,
+            cute.select(sa, mode=[0, 1, 2]),
+            self.mma_tile,
+            mma,
+            unit_cluster.shape,
+        )
+        atom_b, tb = cute.nvgpu.make_tiled_tma_atom_B(
+            cpasync.CopyBulkTensorTileG2SOp(tcgen05.CtaGroup.TWO),
+            x,
+            cute.select(sb, mode=[0, 1, 2]),
+            self.mma_tile,
+            mma,
+            cluster.shape,
+        )
+        return mma, cluster, sa, sb, atom_a, ta, atom_b, tb
+
+    @cute.jit
+    def __call__(
+        self,
+        x: cute.Tensor,
+        weight: cute.Tensor,
+        accum_dequant_scale: cute.Tensor,
+        out: cute.Tensor,
+        stream: cuda.CUstream,
+        down_input_quant_inv_scale=None,
+    ):
+        mma, cluster, sa, sb, atom_a, ta, atom_b, tb = self._make_operands(x, weight)
+        epi = (cute.make_layout(self.epilogue_channels), cute.make_layout(self.epi_n))
+        sd = blackwell.make_smem_layout_epi(self.output_type, self.output_layout, epi, self.output_stages)
+        out = cute.make_tensor(
+            out.iterator, cute.make_layout(self.output_shape, stride=(1, self.output_shape[0]))
+        )
+        atom_d, td = cpasync.make_tiled_tma_atom(
+            self.output_op,
+            out,
+            cute.slice_(sd, (None, None, 0)),
+            cute.composition(cute.make_identity_layout(out.shape), epi),
+        )
+        self.kernel(
+            mma, atom_a, ta, atom_b, tb, atom_d, td, accum_dequant_scale,
+            cluster, sa, sb, sd, epi, down_input_quant_inv_scale,
+        ).launch(
+            grid=(2, self.cluster_n, self.cluster_count),
+            block=((self.epilogue_warps + 2) * 32, 1, 1),
+            cluster=(2, self.cluster_n, 1),
+            stream=stream,
+            use_pdl=self.pdl,
+        )
+
+    @cute.jit
+    def stage(
+        self,
+        mma,
+        atom_a,
+        a,
+        atom_b,
+        b,
+        atom_d,
+        out,
+        accum_dequant_scale,
+        cluster,
+        epi,
+        storage,
+        shared_a,
+        shared_b,
+        shared_d,
+        down_input_quant_inv_scale=None,
+    ):
+        tid, _, _ = cute.arch.thread_idx()
+        warp = cute.arch.make_warp_uniform(cute.arch.warp_idx())
+        bx, by, bz = cute.arch.block_idx()
+        bx = cute.arch.make_warp_uniform(bx)
+        by = cute.arch.make_warp_uniform(by)
+        bz = cute.arch.make_warp_uniform(bz)
+        panel = cutlass.Int32(2) * (bz % cutlass.Int32(2)) + by
+        m_base = cutlass.Int32(4) * (bz // cutlass.Int32(2))
+
+        if warp == self.epilogue_warps + 1:
+            cpasync.prefetch_descriptor(atom_a)
+            cpasync.prefetch_descriptor(atom_b)
+            cpasync.prefetch_descriptor(atom_d)
+
+        ab = pipeline.PipelineTmaUmma.create(
+            barrier_storage=storage.operands.data_ptr(),
+            num_stages=self.ab_stages,
+            producer_group=pipeline.CooperativeGroup(pipeline.Agent.Thread, 1),
+            consumer_group=pipeline.CooperativeGroup(pipeline.Agent.Warp, 1),
+            enable_multicast_signaling=True,
+            mcast_mode_mn=(1, 0),
+            tx_count=(self.mma_tile[0] + self.tile[1]) * 128,
+            cta_layout_vmnk=cluster,
+            defer_sync=True,
+        )
+        acc_pipe = pipeline.PipelineUmmaAsync.create(
+            barrier_storage=storage.accumulators.data_ptr(),
+            num_stages=2,
+            producer_group=pipeline.CooperativeGroup(pipeline.Agent.Thread, 1),
+            consumer_group=pipeline.CooperativeGroup(pipeline.Agent.Thread, 8),
+            cta_layout_vmnk=cluster,
+            defer_sync=True,
+        )
+        tmem_barrier = WarpGroupBarrier(barrier_id=1, num_threads=(self.epilogue_warps + 1) * 32)
+        tmem = utils.TmemAllocator(
+            storage.tmem_pointer.ptr,
+            barrier_for_retrieve=tmem_barrier,
+            allocator_warp_id=0,
+            is_two_cta=True,
+            num_allocated_columns=0,
+            two_cta_tmem_dealloc_mbar_ptr=storage.tmem_dealloc.ptr,
+        )
+        pipeline_init_arrive(cluster_shape_mn=(2, self.cluster_n), is_relaxed=True)
+        thr_mma = mma.get_slice(bx)
+        acc_shape = mma.partition_shape_C(self.mma_tile[:2])
+        acc_layout = mma.make_fragment_C(cute.append(acc_shape, 2)).layout
+        pipeline_init_wait(cluster_shape_mn=(2, self.cluster_n))
+        tmem.allocate(512)
+        tmem.relinquish_alloc_permit()
+        if warp <= self.epilogue_warps:
+            tmem.wait_for_alloc()
+
+        if warp == self.epilogue_warps + 1:
+            if cutlass.const_expr(self.pdl):
+                cute.arch.griddepcontrol_wait()
+            ga = cute.local_tile(a, (self.mma_tile[0], 128), (None, None))
+            gb = cute.local_tile(b, (self.tile[1], 128), (None, None))
+            dst_a, src_a = cpasync.tma_partition(
+                atom_a, 0, cute.make_layout(1),
+                cute.group_modes(shared_a, 0, 3),
+                cute.group_modes(thr_mma.partition_A(ga), 0, 3),
+            )
+            dst_b, src_b = cpasync.tma_partition(
+                atom_b, 0, cute.make_layout(1),
+                cute.group_modes(shared_b, 0, 3),
+                cute.group_modes(thr_mma.partition_B(gb), 0, 3),
+            )
+            a_mcast_mask = cpasync.create_tma_multicast_mask(cluster, (bx, 0, by, 0), mcast_mode=2)
+            w_policy = evict_first_policy()
+            state = pipeline.make_pipeline_state(pipeline.PipelineUserType.Producer, self.ab_stages)
+            for seg in cutlass.range(4, unroll=1):
+                m_pair = m_base + cutlass.Int32(3)
+                k_len = cutlass.Int32(self.k_split)
+                if seg > cutlass.Int32(0):
+                    m_pair = m_base + (seg - cutlass.Int32(1))
+                    k_len = cutlass.Int32(16)
+                for dk in cutlass.range(k_len, unroll=1):
+                    ab.producer_acquire(state)
+                    barrier = ab.producer_get_barrier(state)
+                    if by == 0:
+                        cute.copy(
+                            atom_a, src_a[None, m_pair, dk], dst_a[None, state.index],
+                            tma_bar_ptr=barrier, mcast_mask=a_mcast_mask, cache_policy=w_policy,
+                        )
+                    cute.copy(
+                        atom_b, src_b[None, panel, dk], dst_b[None, state.index],
+                        tma_bar_ptr=barrier,
+                    )
+                    ab.producer_commit(state)
+                    state.advance()
+            ab.producer_tail(state)
+
+        if warp == self.epilogue_warps:
+            if cutlass.const_expr(self.pdl):
+                cute.arch.griddepcontrol_launch_dependents()
+            ra, rb = mma.make_fragment_A(shared_a), mma.make_fragment_B(shared_b)
+            acc = cute.make_tensor(tmem.retrieve_ptr(cutlass.Float32), acc_layout)
+            read = pipeline.make_pipeline_state(pipeline.PipelineUserType.Consumer, self.ab_stages)
+            write = pipeline.make_pipeline_state(pipeline.PipelineUserType.Producer, 2)
+            if bx == 0:
+                for seg in cutlass.range(4, unroll=1):
+                    k_len = cutlass.Int32(self.k_split)
+                    if seg > cutlass.Int32(0):
+                        k_len = cutlass.Int32(16)
+                    ready = ab.consumer_try_wait(read)
+                    acc_pipe.producer_acquire(write)
+                    dst = acc[None, None, None, write.index]
+                    mma.set(tcgen05.Field.ACCUMULATE, False)
+                    for dk in cutlass.range(k_len, unroll=1):
+                        ab.consumer_wait(read, ready)
+                        for part in cutlass.range(4, unroll_full=True):
+                            cute.gemm(
+                                mma, dst,
+                                ra[None, None, part, read.index],
+                                rb[None, None, part, read.index],
+                                dst,
+                            )
+                            mma.set(tcgen05.Field.ACCUMULATE, True)
+                        ab.consumer_release(read)
+                        read.advance()
+                        ready = cutlass.Boolean(True)
+                        if dk + 1 < k_len:
+                            ready = ab.consumer_try_wait(read)
+                    acc_pipe.producer_commit(write)
+                    write.advance()
+            tmem_barrier.arrive()
+            if bx == 0:
+                acc_pipe.producer_tail(write)
+
+        if warp < self.epilogue_warps:
+            pointer = tmem.retrieve_ptr(cutlass.Float32)
+            acc = cute.make_tensor(pointer, acc_layout)
+            self._writeback_streamk(
+                acc, shared_d, out, accum_dequant_scale, atom_d, acc_pipe,
+                tid, warp, bx, panel, m_base, epi,
+            )
+            tmem_barrier.arrive_and_wait()
+            tmem.free(pointer)
+
+    @cute.jit
+    def _writeback_streamk(
+        self, acc, shared_d, out, accum_dequant_scale, atom_d, acc_pipe,
+        tid, warp, bx, panel, m_base, epi,
+    ):
+        acc_epi = cute.flat_divide(acc[(None, None), 0, 0, None], epi)
+        load_atom = blackwell.get_tmem_load_op(
+            self.tile, self.output_layout, self.output_type, cutlass.Float32, epi, False
+        )
+        load = tcgen05.make_tmem_copy(load_atom, acc_epi[None, None, 0, 0, 0])
+        src_acc = load.get_slice(tid % 128).partition_S(acc_epi)
+        coords = load.get_slice(tid % 128).partition_D(
+            cute.flat_divide(cute.make_identity_tensor(self.tile[:2]), epi)
+        )
+        values = cute.make_rmem_tensor(coords[None, None, None, 0, 0].shape, cutlass.Float32)
+        rounded = cute.make_rmem_tensor(values.shape, self.output_type)
+        store_atom = blackwell.get_smem_store_op(self.output_layout, self.output_type, cutlass.Float32, load)
+        store = cute.make_tiled_copy_D(store_atom, load)
+        src_d = store.retile(rounded)
+        dst_d = store.get_slice(tid % 128).partition_D(shared_d)
+        fence = WarpGroupBarrier(barrier_id=2, num_threads=128)
+        stores = pipeline.PipelineTmaStore.create(
+            num_stages=self.output_stages,
+            producer_group=pipeline.CooperativeGroup(pipeline.Agent.Thread, 128),
+        )
+        read = pipeline.make_pipeline_state(pipeline.PipelineUserType.Consumer, 2)
+        store_count = cutlass.Int32(0)
+        scale = accum_dequant_scale[0]
+        subtiles = cutlass.Int32(self.tile[1] // self.epi_n)
+        if panel == cutlass.Int32(3):
+            subtiles = cutlass.Int32((SEQ_LEN - 3 * self.tile[1] + self.epi_n - 1) // self.epi_n)
+        for seg in cutlass.range(4, unroll=1):
+            m_pair = m_base + cutlass.Int32(3)
+            if seg > cutlass.Int32(0):
+                m_pair = m_base + (seg - cutlass.Int32(1))
+            m = cutlass.Int32(2) * m_pair + bx
+            gd = cute.flat_divide(cute.local_tile(out, self.tile[:2], (m, panel)), epi)
+            tma_src, tma_dst = cpasync.tma_partition(
+                atom_d, 0, cute.make_layout(1), cute.group_modes(shared_d, 0, 2), cute.group_modes(gd, 0, 2)
+            )
+            acc_pipe.consumer_wait(read)
+            for subtile in cutlass.range(subtiles, unroll=1):
+                cute.copy(load, src_acc[None, None, None, 0, subtile, read.index], values)
+                if subtile == subtiles - 1:
+                    cute.arch.fence_view_async_tmem_load()
+                    with cute.arch.elect_one():
+                        acc_pipe.consumer_release(read)
+                for i in cutlass.range_constexpr(cute.size(values) // 2):
+                    pair = cute.arch.mul_packed_f32x2((values[2 * i], values[2 * i + 1]), (scale, scale))
+                    rounded[2 * i] = pair[0].to(self.output_type)
+                    rounded[2 * i + 1] = pair[1].to(self.output_type)
+                slot = store_count % self.output_stages
+                cute.copy(store, src_d, dst_d[None, None, None, slot])
+                cute.arch.fence_proxy("async.shared", space="cta")
+                fence.arrive_and_wait()
+                if warp == 0:
+                    cute.copy(atom_d, tma_src[None, slot], tma_dst[None, 0, subtile])
+                    stores.producer_commit()
+                    stores.producer_acquire()
+                fence.arrive_and_wait()
+                store_count += 1
+            read.advance()
+        if warp == 0:
+            stores.producer_tail()
+
+
+class OSideKernel(LinearKernel):
+    """Side branch: 2 active (2, 1, 1) clusters (4 SMs) handling W3[5..16) and W7[5..16)."""
+
+    def __init__(self, pdl=True):
+        super().__init__(
+            HIDDEN_SIZE,
+            HIDDEN_SIZE,
+            seq_len=SEQ_LEN,
+            add_residual=True,
+            token_tile=256,
+            operand_stages=6,
+            cluster_size=2,
+            use_two_cta=True,
+            pdl=pdl,
+        )
+        self.epi_n = 32
+        self.output_stages = 3
+        self.k_beg = 5
+        self.k_len = 11
+
+    @cute.jit
+    def __call__(
+        self,
+        x: cute.Tensor,
+        weight: cute.Tensor,
+        accum_dequant_scale: cute.Tensor,
+        out: cute.Tensor,
+        stream: cuda.CUstream,
+        down_input_quant_inv_scale=None,
+    ):
+        mma, cluster, sa, sb, atom_a, ta, atom_b, tb = self._make_operands(x, weight)
+        epi = (cute.make_layout(self.epilogue_channels), cute.make_layout(self.epi_n))
+        sd = blackwell.make_smem_layout_epi(self.output_type, self.output_layout, epi, self.output_stages)
+        out = cute.make_tensor(
+            out.iterator, cute.make_layout(self.output_shape, stride=(1, self.output_shape[0]))
+        )
+        atom_d, td = cpasync.make_tiled_tma_atom(
+            self.output_op,
+            out,
+            cute.slice_(sd, (None, None, 0)),
+            cute.composition(cute.make_identity_layout(out.shape), epi),
+        )
+        self.kernel(
+            mma, atom_a, ta, atom_b, tb, atom_d, td, accum_dequant_scale,
+            cluster, sa, sb, sd, epi, down_input_quant_inv_scale,
+        ).launch(
+            grid=(2, 1, 2),
+            block=((self.epilogue_warps + 2) * 32, 1, 1),
+            cluster=(2, 1, 1),
+            stream=stream,
+            use_pdl=self.pdl,
+        )
+
+    @cute.jit
+    def stage(
+        self,
+        mma,
+        atom_a,
+        a,
+        atom_b,
+        b,
+        atom_d,
+        out,
+        accum_dequant_scale,
+        cluster,
+        epi,
+        storage,
+        shared_a,
+        shared_b,
+        shared_d,
+        down_input_quant_inv_scale=None,
+    ):
+        tid, _, _ = cute.arch.thread_idx()
+        warp = cute.arch.make_warp_uniform(cute.arch.warp_idx())
+        bx, _, bz = cute.arch.block_idx()
+        bx = cute.arch.make_warp_uniform(bx)
+        bz = cute.arch.make_warp_uniform(bz)
+        m_pair = cutlass.Int32(3) + cutlass.Int32(4) * bz
+
+        if warp == self.epilogue_warps + 1:
+            cpasync.prefetch_descriptor(atom_a)
+            cpasync.prefetch_descriptor(atom_b)
+            cpasync.prefetch_descriptor(atom_d)
+
+        ab = pipeline.PipelineTmaUmma.create(
+            barrier_storage=storage.operands.data_ptr(),
+            num_stages=self.ab_stages,
+            producer_group=pipeline.CooperativeGroup(pipeline.Agent.Thread, 1),
+            consumer_group=pipeline.CooperativeGroup(pipeline.Agent.Warp, 1),
+            enable_multicast_signaling=True,
+            tx_count=(self.mma_tile[0] + self.tile[1]) * 128,
+            cta_layout_vmnk=cluster,
+            defer_sync=True,
+        )
+        acc_pipe = pipeline.PipelineUmmaAsync.create(
+            barrier_storage=storage.accumulators.data_ptr(),
+            num_stages=2,
+            producer_group=pipeline.CooperativeGroup(pipeline.Agent.Thread, 1),
+            consumer_group=pipeline.CooperativeGroup(pipeline.Agent.Thread, 8),
+            cta_layout_vmnk=cluster,
+            defer_sync=True,
+        )
+        tmem_barrier = WarpGroupBarrier(barrier_id=1, num_threads=(self.epilogue_warps + 1) * 32)
+        tmem = utils.TmemAllocator(
+            storage.tmem_pointer.ptr,
+            barrier_for_retrieve=tmem_barrier,
+            allocator_warp_id=0,
+            is_two_cta=True,
+            num_allocated_columns=0,
+            two_cta_tmem_dealloc_mbar_ptr=storage.tmem_dealloc.ptr,
+        )
+        pipeline_init_arrive(cluster_shape_mn=(2, 1), is_relaxed=True)
+        thr_mma = mma.get_slice(bx)
+        acc_shape = mma.partition_shape_C(self.mma_tile[:2])
+        acc_layout = mma.make_fragment_C(cute.append(acc_shape, 2)).layout
+        pipeline_init_wait(cluster_shape_mn=(2, 1))
+        tmem.allocate(512)
+        tmem.relinquish_alloc_permit()
+        if warp <= self.epilogue_warps:
+            tmem.wait_for_alloc()
+
+        if warp == self.epilogue_warps + 1:
+            if cutlass.const_expr(self.pdl):
+                cute.arch.griddepcontrol_wait()
+            ga = cute.local_tile(a, (self.mma_tile[0], 128), (None, None))
+            gb = cute.local_tile(b, (self.tile[1], 128), (None, None))
+            dst_a, src_a = cpasync.tma_partition(
+                atom_a, 0, cute.make_layout(1),
+                cute.group_modes(shared_a, 0, 3),
+                cute.group_modes(thr_mma.partition_A(ga), 0, 3),
+            )
+            dst_b, src_b = cpasync.tma_partition(
+                atom_b, 0, cute.make_layout(1),
+                cute.group_modes(shared_b, 0, 3),
+                cute.group_modes(thr_mma.partition_B(gb), 0, 3),
+            )
+            w_policy = evict_first_policy()
+            state = pipeline.make_pipeline_state(pipeline.PipelineUserType.Producer, self.ab_stages)
+            for panel in cutlass.range(4, unroll=1):
+                for dk in cutlass.range(self.k_len, unroll=1):
+                    # Reverse K on odd panels (snake) for L2 warmth.
+                    k = cutlass.Int32(self.k_beg) + dk
+                    if (panel % cutlass.Int32(2)) == cutlass.Int32(1):
+                        k = cutlass.Int32(self.k_beg + self.k_len - 1) - dk
+                    ab.producer_acquire(state)
+                    barrier = ab.producer_get_barrier(state)
+                    if panel == cutlass.Int32(3):
+                        cute.copy(
+                            atom_a, src_a[None, m_pair, k], dst_a[None, state.index],
+                            tma_bar_ptr=barrier, cache_policy=w_policy,
+                        )
+                    else:
+                        cute.copy(
+                            atom_a, src_a[None, m_pair, k], dst_a[None, state.index],
+                            tma_bar_ptr=barrier,
+                        )
+                    cute.copy(
+                        atom_b, src_b[None, panel, k], dst_b[None, state.index],
+                        tma_bar_ptr=barrier,
+                    )
+                    ab.producer_commit(state)
+                    state.advance()
+            ab.producer_tail(state)
+
+        if warp == self.epilogue_warps:
+            if cutlass.const_expr(self.pdl):
+                cute.arch.griddepcontrol_launch_dependents()
+            ra, rb = mma.make_fragment_A(shared_a), mma.make_fragment_B(shared_b)
+            acc = cute.make_tensor(tmem.retrieve_ptr(cutlass.Float32), acc_layout)
+            read = pipeline.make_pipeline_state(pipeline.PipelineUserType.Consumer, self.ab_stages)
+            write = pipeline.make_pipeline_state(pipeline.PipelineUserType.Producer, 2)
+            if bx == 0:
+                for panel in cutlass.range(4, unroll=1):
+                    ready = ab.consumer_try_wait(read)
+                    acc_pipe.producer_acquire(write)
+                    dst = acc[None, None, None, write.index]
+                    mma.set(tcgen05.Field.ACCUMULATE, False)
+                    for dk in cutlass.range(self.k_len, unroll=1):
+                        ab.consumer_wait(read, ready)
+                        for part in cutlass.range(4, unroll_full=True):
+                            cute.gemm(
+                                mma, dst,
+                                ra[None, None, part, read.index],
+                                rb[None, None, part, read.index],
+                                dst,
+                            )
+                            mma.set(tcgen05.Field.ACCUMULATE, True)
+                        ab.consumer_release(read)
+                        read.advance()
+                        ready = cutlass.Boolean(True)
+                        if dk + 1 < self.k_len:
+                            ready = ab.consumer_try_wait(read)
+                    acc_pipe.producer_commit(write)
+                    write.advance()
+            tmem_barrier.arrive()
+            if bx == 0:
+                acc_pipe.producer_tail(write)
+
+        if warp < self.epilogue_warps:
+            pointer = tmem.retrieve_ptr(cutlass.Float32)
+            acc = cute.make_tensor(pointer, acc_layout)
+            self._writeback_side(
+                acc, shared_d, out, accum_dequant_scale, atom_d, acc_pipe,
+                tid, warp, bx, m_pair, epi,
+            )
+            tmem_barrier.arrive_and_wait()
+            tmem.free(pointer)
+
+    @cute.jit
+    def _writeback_side(
+        self, acc, shared_d, out, accum_dequant_scale, atom_d, acc_pipe,
+        tid, warp, bx, m_pair, epi,
+    ):
+        acc_epi = cute.flat_divide(acc[(None, None), 0, 0, None], epi)
+        load_atom = blackwell.get_tmem_load_op(
+            self.tile, self.output_layout, self.output_type, cutlass.Float32, epi, False
+        )
+        load = tcgen05.make_tmem_copy(load_atom, acc_epi[None, None, 0, 0, 0])
+        src_acc = load.get_slice(tid % 128).partition_S(acc_epi)
+        coords = load.get_slice(tid % 128).partition_D(
+            cute.flat_divide(cute.make_identity_tensor(self.tile[:2]), epi)
+        )
+        values = cute.make_rmem_tensor(coords[None, None, None, 0, 0].shape, cutlass.Float32)
+        rounded = cute.make_rmem_tensor(values.shape, self.output_type)
+        store_atom = blackwell.get_smem_store_op(self.output_layout, self.output_type, cutlass.Float32, load)
+        store = cute.make_tiled_copy_D(store_atom, load)
+        src_d = store.retile(rounded)
+        dst_d = store.get_slice(tid % 128).partition_D(shared_d)
+        fence = WarpGroupBarrier(barrier_id=2, num_threads=128)
+        stores = pipeline.PipelineTmaStore.create(
+            num_stages=self.output_stages,
+            producer_group=pipeline.CooperativeGroup(pipeline.Agent.Thread, 128),
+        )
+        read = pipeline.make_pipeline_state(pipeline.PipelineUserType.Consumer, 2)
+        store_count = cutlass.Int32(0)
+        scale = accum_dequant_scale[0]
+        m = cutlass.Int32(2) * m_pair + bx
+        for panel in cutlass.range(4, unroll=1):
+            subtiles = cutlass.Int32(self.tile[1] // self.epi_n)
+            if panel == cutlass.Int32(3):
+                subtiles = cutlass.Int32((SEQ_LEN - 3 * self.tile[1] + self.epi_n - 1) // self.epi_n)
+            gd = cute.flat_divide(cute.local_tile(out, self.tile[:2], (m, panel)), epi)
+            tma_src, tma_dst = cpasync.tma_partition(
+                atom_d, 0, cute.make_layout(1), cute.group_modes(shared_d, 0, 2), cute.group_modes(gd, 0, 2)
+            )
+            acc_pipe.consumer_wait(read)
+            for subtile in cutlass.range(subtiles, unroll=1):
+                cute.copy(load, src_acc[None, None, None, 0, subtile, read.index], values)
+                if subtile == subtiles - 1:
+                    cute.arch.fence_view_async_tmem_load()
+                    with cute.arch.elect_one():
+                        acc_pipe.consumer_release(read)
+                for i in cutlass.range_constexpr(cute.size(values) // 2):
+                    pair = cute.arch.mul_packed_f32x2((values[2 * i], values[2 * i + 1]), (scale, scale))
+                    rounded[2 * i] = pair[0].to(self.output_type)
+                    rounded[2 * i + 1] = pair[1].to(self.output_type)
+                slot = store_count % self.output_stages
+                cute.copy(store, src_d, dst_d[None, None, None, slot])
+                cute.arch.fence_proxy("async.shared", space="cta")
+                fence.arrive_and_wait()
+                if warp == 0:
+                    cute.copy(atom_d, tma_src[None, slot], tma_dst[None, 0, subtile])
+                    stores.producer_commit()
+                    stores.producer_acquire()
+                fence.arrive_and_wait()
+                store_count += 1
+            read.advance()
+        if warp == 0:
+            stores.producer_tail()
+
+
+_plans = {}
+
+
+def project_attention_output_add_(x, weight, *, accum_dequant_scale, residual, pdl=True):
+    """Project attention context, round to BF16 and add to residual in place."""
+    key = (x.device, pdl)
+    if key not in _plans:
+        main_plan = compile_linear(
+            OMainKernel(pdl), (x, weight, accum_dequant_scale, residual), fmad=False,
+        )
+        side_plan = compile_linear(
+            OSideKernel(pdl), (x, weight, accum_dequant_scale, residual), fmad=False,
+        )
+        _plans[key] = (main_plan, side_plan)
+    main_plan, side_plan = _plans[key]
+    run_dual_stream(main_plan, side_plan, x, weight, accum_dequant_scale, residual, device=x.device)

@@ -1,0 +1,78 @@
+name: Bug Report
+description: Report a runtime error, numerical mismatch, or benchmark issue on Jetson AGX Thor
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue with **ThorInfer**. Please include your Jetson Thor power mode, L4T/CUDA version, and `IMAGE_COUNT` so we can reproduce it quickly.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Problem Description
+      description: What went wrong, and what did you expect to happen?
+      placeholder: Concise description of the failure or unexpected output...
+    validations:
+      required: true
+
+  - type: textarea
+    id: nvpmodel
+    attributes:
+      label: Power Mode & Clocks (`nvpmodel -q`)
+      description: Paste the output of `nvpmodel -q` (and `jetson_clocks --show` if relevant).
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: l4t_version
+    attributes:
+      label: L4T / JetPack / CUDA Version
+      description: Output of `head -n 1 /etc/nv_tegra_release` and `nvidia-smi` driver/CUDA version.
+      placeholder: "e.g., L4T R39.2 / Driver 595.78 / CUDA 13.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: image_count
+    attributes:
+      label: Input Configuration (`IMAGE_COUNT`)
+      options:
+        - "IMAGE_COUNT=3 (3-Image, default)"
+        - "IMAGE_COUNT=2 (2-Image)"
+        - "Both 3-Image and 2-Image"
+        - "N/A"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: env_backend
+    attributes:
+      label: Environment / Backend
+      options:
+        - "envs/optimized (ThorInfer SM110 FP8)"
+        - "envs/libero (LIBERO Closed-Loop Client)"
+        - ".venv (OpenPI PyTorch BF16 Baseline)"
+        - "envs/nvidia (NVIDIA TensorRT FP8)"
+        - "Weight Download / Setup"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction Steps & Command
+      description: Exact command(s) run from the repository root.
+      render: bash
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Traceback
+      description: Relevant terminal output or error traceback.
+      render: text
+    validations:
+      required: false

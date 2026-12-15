@@ -1,0 +1,38 @@
+ThorInfer
+Copyright 2026 JL Zhan
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-Party Components and Acknowledgments
+==========================================
+
+This project builds on and benchmarks against the following open-source
+projects, toolchains, and model assets:
+
+1. OpenPI (Physical Intelligence)
+   - Repository: https://github.com/Physical-Intelligence/openpi
+   - License: Apache License 2.0
+   - Usage: Reference pi0.5 model architecture, policy transforms, LIBERO
+     evaluation protocol, and upstream pi05_libero checkpoint.
+
+2. Google PaliGemma / Gemma
+   - Terms: https://ai.google.dev/gemma/terms
+   - Usage: The underlying PaliGemma-3B / Gemma-300M derived model weights and
+     paligemma_tokenizer.model distributed via Hugging Face are governed by
+     the Google Gemma Terms of Use.
+
+3. NVIDIA Jetson AI Lab (nvidia_pi05) & NVIDIA CUTLASS / CuTe DSL
+   - Repository: https://github.com/NVIDIA-AI-IOT/jetson_ai_lab
+   - Licenses: Apache License 2.0 / BSD 3-Clause License (see
+     optimized/THIRD_PARTY_NOTICES.txt for kernel-level notices).
+   - Usage: TensorRT FP8 comparison baseline, Blackwell SM110 CUTLASS/CuTe
+     kernel infrastructure, and reference tutorial benchmarks.
+
+4. FlashAttention / QuACK
+   - License: BSD 3-Clause License (see optimized/THIRD_PARTY_NOTICES.txt).
+   - Usage: Fixed-shape attention mainloop and numerical helpers.
+
+5. LIBERO
+   - Repository: https://github.com/Lifelong-Robot-Learning/LIBERO
+   - License: MIT License
+   - Usage: 4-suite MuJoCo closed-loop manipulation benchmark.

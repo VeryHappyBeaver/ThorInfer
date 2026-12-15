@@ -1,0 +1,9 @@
+[submodule "third_party/openpi"]
+	path = third_party/openpi
+	url = https://github.com/Physical-Intelligence/openpi.git
+[submodule "third_party/libero"]
+	path = third_party/libero
+	url = https://github.com/Lifelong-Robot-Learning/LIBERO.git
+[submodule "third_party/nvidia_pi05"]
+	path = third_party/nvidia_pi05
+	url = https://github.com/NVIDIA-AI-IOT/jetson-ai-lab.git

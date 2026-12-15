@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="104" viewBox="0 0 540 104" fill="none">
+  <g transform="translate(85, 2)">
+    <rect x="8" y="14" width="40" height="12" rx="4" fill="#3D9A9B"/>
+    <rect x="22" y="26" width="12" height="36" rx="3" fill="#1C2522"/>
+    <rect x="57" y="14" width="11" height="48" rx="3" fill="#1C2522"/>
+    <path d="M68 41 C68 31 76 28 84 28 C92 28 97 33 97 42 V62 H86 V43 C86 38 83 36 79 36 C74 36 68 39 68 45 Z" fill="#1C2522"/>
+    <path d="M124 27.5 A17.5 17.5 0 0 0 124 62.5 V51.8 A6.8 6.8 0 0 1 124 38.2 Z" fill="#E9B44C"/>
+    <path d="M124 27.5 A17.5 17.5 0 0 1 124 62.5 V51.8 A6.8 6.8 0 0 0 124 38.2 Z" fill="#3D9A9B"/>
+    <circle cx="124" cy="32.5" r="2" fill="#FFFFFF" opacity="0.88"/>
+    <rect x="150" y="29" width="11" height="33" rx="3" fill="#1C2522"/>
+    <path d="M161 29 A13 13 0 0 1 174 42 H161 Z" fill="#E08882"/>
+    <rect x="188" y="14" width="12" height="11" rx="3.5" fill="#3D9A9B"/>
+    <rect x="188" y="29" width="12" height="33" rx="3" fill="#E9B44C"/>
+    <rect x="210" y="29" width="11" height="33" rx="3" fill="#1C2522"/>
+    <path d="M221 41 C221 31 229 28 236 28 C244 28 249 33 249 42 V62 H238 V43 C238 38 235 36 231 36 C226 36 221 39 221 45 Z" fill="#1C2522"/>
+    <path d="M266 62 V26 C266 17 272 13 282 13 H287 V23 H282 C278 23 277 25 277 29 V62 Z" fill="#3D9A9B"/>
+    <rect x="258" y="30" width="27" height="9.5" rx="3.5" fill="#E9B44C"/>
+    <path d="M311 28 C321 28 328 35 328 45 V48 H303 C304 52 308 54 313 54 C317 54 321 53 324 50 L328 57 C324 61 318 63 312 63 C300 63 292 55 292 45 C292 35 300 28 311 28 Z M303 41 H318 C317 37 315 35 311 35 C307 35 304 37 303 41 Z" fill="#1C2522"/>
+    <rect x="338" y="29" width="11" height="33" rx="3" fill="#1C2522"/>
+    <path d="M349 29 A13 13 0 0 1 362 42 H349 Z" fill="#3D9A9B"/>
+  </g>
+  <text x="270" y="92" text-anchor="middle" font-family="Plus Jakarta Sans, Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#5C6863">Real-time &#960;0.5 inference at 36.0 Hz on NVIDIA Jetson AGX Thor (Blackwell SM110)</text>
+</svg>

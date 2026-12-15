@@ -1,0 +1,372 @@
+{
+  "format_version": 1,
+  "observation_export": {
+    "script": "scripts/libero_export.py",
+    "init_state_id": 0,
+    "seed": 7,
+    "settle_steps": 10
+  },
+  "expected_samples": 40,
+  "samples": [
+    {
+      "id": "libero_spatial/task_00",
+      "suite": "libero_spatial",
+      "task_id": 0,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_spatial/task_00/observation.npz"
+    },
+    {
+      "id": "libero_spatial/task_01",
+      "suite": "libero_spatial",
+      "task_id": 1,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_spatial/task_01/observation.npz"
+    },
+    {
+      "id": "libero_spatial/task_02",
+      "suite": "libero_spatial",
+      "task_id": 2,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_spatial/task_02/observation.npz"
+    },
+    {
+      "id": "libero_spatial/task_03",
+      "suite": "libero_spatial",
+      "task_id": 3,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_spatial/task_03/observation.npz"
+    },
+    {
+      "id": "libero_spatial/task_04",
+      "suite": "libero_spatial",
+      "task_id": 4,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_spatial/task_04/observation.npz"
+    },
+    {
+      "id": "libero_spatial/task_05",
+      "suite": "libero_spatial",
+      "task_id": 5,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_spatial/task_05/observation.npz"
+    },
+    {
+      "id": "libero_spatial/task_06",
+      "suite": "libero_spatial",
+      "task_id": 6,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_spatial/task_06/observation.npz"
+    },
+    {
+      "id": "libero_spatial/task_07",
+      "suite": "libero_spatial",
+      "task_id": 7,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_spatial/task_07/observation.npz"
+    },
+    {
+      "id": "libero_spatial/task_08",
+      "suite": "libero_spatial",
+      "task_id": 8,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_spatial/task_08/observation.npz"
+    },
+    {
+      "id": "libero_spatial/task_09",
+      "suite": "libero_spatial",
+      "task_id": 9,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_spatial/task_09/observation.npz"
+    },
+    {
+      "id": "libero_object/task_00",
+      "suite": "libero_object",
+      "task_id": 0,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_object/task_00/observation.npz"
+    },
+    {
+      "id": "libero_object/task_01",
+      "suite": "libero_object",
+      "task_id": 1,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_object/task_01/observation.npz"
+    },
+    {
+      "id": "libero_object/task_02",
+      "suite": "libero_object",
+      "task_id": 2,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_object/task_02/observation.npz"
+    },
+    {
+      "id": "libero_object/task_03",
+      "suite": "libero_object",
+      "task_id": 3,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_object/task_03/observation.npz"
+    },
+    {
+      "id": "libero_object/task_04",
+      "suite": "libero_object",
+      "task_id": 4,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_object/task_04/observation.npz"
+    },
+    {
+      "id": "libero_object/task_05",
+      "suite": "libero_object",
+      "task_id": 5,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_object/task_05/observation.npz"
+    },
+    {
+      "id": "libero_object/task_06",
+      "suite": "libero_object",
+      "task_id": 6,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_object/task_06/observation.npz"
+    },
+    {
+      "id": "libero_object/task_07",
+      "suite": "libero_object",
+      "task_id": 7,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_object/task_07/observation.npz"
+    },
+    {
+      "id": "libero_object/task_08",
+      "suite": "libero_object",
+      "task_id": 8,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_object/task_08/observation.npz"
+    },
+    {
+      "id": "libero_object/task_09",
+      "suite": "libero_object",
+      "task_id": 9,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_object/task_09/observation.npz"
+    },
+    {
+      "id": "libero_goal/task_00",
+      "suite": "libero_goal",
+      "task_id": 0,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_goal/task_00/observation.npz"
+    },
+    {
+      "id": "libero_goal/task_01",
+      "suite": "libero_goal",
+      "task_id": 1,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_goal/task_01/observation.npz"
+    },
+    {
+      "id": "libero_goal/task_02",
+      "suite": "libero_goal",
+      "task_id": 2,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_goal/task_02/observation.npz"
+    },
+    {
+      "id": "libero_goal/task_03",
+      "suite": "libero_goal",
+      "task_id": 3,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_goal/task_03/observation.npz"
+    },
+    {
+      "id": "libero_goal/task_04",
+      "suite": "libero_goal",
+      "task_id": 4,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_goal/task_04/observation.npz"
+    },
+    {
+      "id": "libero_goal/task_05",
+      "suite": "libero_goal",
+      "task_id": 5,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_goal/task_05/observation.npz"
+    },
+    {
+      "id": "libero_goal/task_06",
+      "suite": "libero_goal",
+      "task_id": 6,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_goal/task_06/observation.npz"
+    },
+    {
+      "id": "libero_goal/task_07",
+      "suite": "libero_goal",
+      "task_id": 7,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_goal/task_07/observation.npz"
+    },
+    {
+      "id": "libero_goal/task_08",
+      "suite": "libero_goal",
+      "task_id": 8,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_goal/task_08/observation.npz"
+    },
+    {
+      "id": "libero_goal/task_09",
+      "suite": "libero_goal",
+      "task_id": 9,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_goal/task_09/observation.npz"
+    },
+    {
+      "id": "libero_10/task_00",
+      "suite": "libero_10",
+      "task_id": 0,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_10/task_00/observation.npz"
+    },
+    {
+      "id": "libero_10/task_01",
+      "suite": "libero_10",
+      "task_id": 1,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_10/task_01/observation.npz"
+    },
+    {
+      "id": "libero_10/task_02",
+      "suite": "libero_10",
+      "task_id": 2,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_10/task_02/observation.npz"
+    },
+    {
+      "id": "libero_10/task_03",
+      "suite": "libero_10",
+      "task_id": 3,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_10/task_03/observation.npz"
+    },
+    {
+      "id": "libero_10/task_04",
+      "suite": "libero_10",
+      "task_id": 4,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_10/task_04/observation.npz"
+    },
+    {
+      "id": "libero_10/task_05",
+      "suite": "libero_10",
+      "task_id": 5,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_10/task_05/observation.npz"
+    },
+    {
+      "id": "libero_10/task_06",
+      "suite": "libero_10",
+      "task_id": 6,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_10/task_06/observation.npz"
+    },
+    {
+      "id": "libero_10/task_07",
+      "suite": "libero_10",
+      "task_id": 7,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_10/task_07/observation.npz"
+    },
+    {
+      "id": "libero_10/task_08",
+      "suite": "libero_10",
+      "task_id": 8,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_10/task_08/observation.npz"
+    },
+    {
+      "id": "libero_10/task_09",
+      "suite": "libero_10",
+      "task_id": 9,
+      "init_state_id": 0,
+      "seed": 7,
+      "settle_steps": 10,
+      "observation": "libero_10/task_09/observation.npz"
+    }
+  ]
+}

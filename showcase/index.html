@@ -1,0 +1,2683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ThorInfer — Real-Time π0.5 VLA Runtime for Jetson AGX Thor (SM110)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect x='2' y='2' width='15' height='15' rx='4' fill='%2336786D'/%3E%3Crect x='19' y='2' width='15' height='15' rx='4' fill='%23D9EAE0'/%3E%3Crect x='2' y='19' width='15' height='15' rx='4' fill='%23E5ECF5'/%3E%3Crect x='19' y='19' width='15' height='15' rx='4' fill='%23C96F53'/%3E%3C/svg%3E" />
+  <meta name="description" content="Hardware-native Blackwell SM110 FP8 runtime for π0.5 on NVIDIA Jetson AGX Thor (MAXN). 27.8 ms 2-Image / 32.2 ms 3-Image (1.88× / 1.62× vs NVIDIA TRT FP8), 96.08% / 96.43% LIBERO closed-loop, 0.999957 / 0.999958 action cosine." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://veryhappybeaver.github.io/ThorInfer/" />
+  <meta property="og:title" content="ThorInfer — Real-Time π0.5 VLA Runtime on Jetson AGX Thor (SM110)" />
+  <meta property="og:description" content="27.8 ms (36.0 Hz) 2-Image / 32.2 ms (31.1 Hz) 3-Image FP8 runtime on Jetson Thor (MAXN), 96.08% / 96.43% LIBERO closed-loop, 0.999957 action cosine vs TRT 0.999715." />
+  <meta property="og:image" content="https://veryhappybeaver.github.io/ThorInfer/assets/brand/og_social_card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="ThorInfer — Real-Time π0.5 VLA Runtime on Jetson AGX Thor (SM110)" />
+  <meta name="twitter:description" content="27.8 ms (36.0 Hz) 2-Image / 32.2 ms (31.1 Hz) 3-Image FP8 runtime on Jetson Thor (MAXN), 96.08% / 96.43% LIBERO closed-loop, 0.999957 action cosine vs TRT 0.999715." />
+  <meta name="twitter:image" content="https://veryhappybeaver.github.io/ThorInfer/assets/brand/og_social_card.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #FCFCFA;
+      --surface: #FFFFFF;
+      --surface-sub: #F6F7F4;
+      --border: #E6E9E4;
+      --border-strong: #D5DBD3;
+      --ink: #1D2825;
+      --muted: #586662;
+      --muted-soft: #7E8B87;
+
+      --pine: #36786D;
+      --pine-deep: #1E4B43;
+      --mint-bg: #D9EAE0;
+      --clay: #C96F53;
+      --clay-deep: #5A3626;
+      --clay-bg: #F2E0D2;
+      --peri: #7E95B8;
+      --peri-deep: #2B3E59;
+      --peri-bg: #E5ECF5;
+      --oat-bar: #D7DDD5;
+      --sage-bar: #B4C3B9;
+      --honey: #D6AF66;
+      --stone: #B5B2A8;
+
+      --font-display: "Bricolage Grotesque", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-serif: "Instrument Serif", Georgia, "Songti SC", serif;
+      --font-sans: "Plus Jakarta Sans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.62;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--pine); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre { font-family: var(--font-mono); }
+
+    .container { max-width: 1020px; margin: 0 auto; padding: 0 24px; }
+
+    /* Sticky Minimal Topbar */
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(252, 252, 250, 0.93);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1020px; margin: 0 auto; padding: 13px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
+    .brand:hover { text-decoration: none; }
+    .brand-name { font-family: var(--font-display); font-size: 19px; font-weight: 800; letter-spacing: -0.03em; }
+    .brand-tag {
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+      padding: 2px 8px; border-radius: 999px; background: var(--mint-bg); color: var(--pine-deep); letter-spacing: 0.04em;
+    }
+    .nav-links { display: flex; align-items: center; gap: 18px; font-size: 13px; font-weight: 600; color: var(--muted); }
+    .nav-links a { color: var(--muted); text-decoration: none; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-actions { display: flex; align-items: center; gap: 8px; }
+    .lang-btn {
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
+      padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border-strong);
+      background: var(--surface); color: var(--ink); cursor: pointer;
+    }
+    .gh-pill {
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
+      padding: 6px 13px; border-radius: 999px; background: var(--ink); color: #FFFFFF; text-decoration: none;
+    }
+    .gh-pill:hover { opacity: 0.88; text-decoration: none; }
+
+    /* Hero */
+    .hero { padding: 44px 0 40px; text-align: center; }
+    .hero-wm { display: flex; justify-content: center; align-items: center; margin-bottom: 14px; min-height: 78px; }
+    .bh-svg { overflow: visible; max-width: 100%; height: auto; cursor: pointer; contain: layout style; }
+    .bh-g { transform-box: fill-box; transform-origin: bottom center; }
+    .bh-part {
+      transform-box: fill-box; transform-origin: center;
+      transition: transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .track-o { transform-box: fill-box; transform-origin: center; }
+    .bh-T:hover .bh-t-bar { transform: translateY(-5px) rotate(-4deg); }
+    .bh-T:hover .bh-t-stem { transform: translateY(1.5px); }
+    .bh-h:hover .bh-h-arch, .bh-n:hover .bh-n-arch { transform: translateY(-4px); }
+    .bh-r:hover .bh-r-arc { transform: rotate(90deg); transform-origin: 0% 100%; }
+    .bh-I:hover .bh-i-cap { transform: translateY(-7px) rotate(12deg); }
+    .bh-I:hover .bh-i-stem { transform: scaleY(0.92); transform-origin: bottom; }
+    .bh-f:hover .bh-f-bar { transform: translateX(5px); }
+    .bh-e:hover .bh-e-body { transform: rotate(-22deg); }
+    @keyframes bhDropIn {
+      0%   { opacity: 0; transform: translateY(-20px) scale(0.86); }
+      70%  { opacity: 1; transform: translateY(2px) scale(1.03); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes bhSpinIn {
+      0%   { opacity: 0; transform: scale(0.5) rotate(-140deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+    .anim-enter .bh-g { animation: bhDropIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+    .anim-enter .bh-g.bh-O { animation: bhSpinIn 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+    .anim-enter .bh-g:nth-child(1) { animation-delay: 0.03s; }
+    .anim-enter .bh-g:nth-child(2) { animation-delay: 0.08s; }
+    .anim-enter .bh-g:nth-child(3) { animation-delay: 0.13s; }
+    .anim-enter .bh-g:nth-child(4) { animation-delay: 0.18s; }
+    .anim-enter .bh-g:nth-child(5) { animation-delay: 0.23s; }
+    .anim-enter .bh-g:nth-child(6) { animation-delay: 0.28s; }
+    .anim-enter .bh-g:nth-child(7) { animation-delay: 0.33s; }
+    .anim-enter .bh-g:nth-child(8) { animation-delay: 0.38s; }
+    .anim-enter .bh-g:nth-child(9) { animation-delay: 0.43s; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em;
+      padding: 5px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--pine-deep);
+    }
+    .eyebrow-dot { width: 7px; height: 7px; border-radius: 50%; background: #3D9A9B; }
+    .hero h1 {
+      font-family: var(--font-display); font-size: clamp(30px, 4.3vw, 46px);
+      font-weight: 800; line-height: 1.14; letter-spacing: -0.032em;
+      color: var(--ink); max-width: 860px; margin: 16px auto 0; text-wrap: balance;
+    }
+    .hero h1 .pi-up {
+      font-style: normal; font-weight: 800; color: #3D9A9B; letter-spacing: -0.02em;
+    }
+    .hero-sub { max-width: 720px; margin: 12px auto 0; font-size: 15.8px; color: var(--muted); line-height: 1.6; text-wrap: balance; }
+    .hero-stack {
+      display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px;
+      margin-top: 15px;
+    }
+    .stack-chip {
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; letter-spacing: 0.01em;
+      padding: 4px 11px; border-radius: 8px;
+      background: var(--surface-sub); border: 1px solid var(--border); color: var(--ink);
+    }
+    .hero-ctas { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 13.5px; font-weight: 600; padding: 10px 18px; border-radius: 999px;
+      border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink); cursor: pointer; text-decoration: none;
+    }
+    .btn:hover { background: var(--surface-sub); text-decoration: none; }
+    .btn-primary { background: var(--pine-deep); border-color: var(--pine-deep); color: #FFFFFF; }
+    .btn-primary:hover { background: var(--pine); border-color: var(--pine); }
+    .btn-hf { background: #FBF6EC; border-color: #E7D4AF; color: #7A5816; }
+    .btn-hf:hover { background: #F5EBD6; border-color: #DFC38C; }
+
+    /* 4-Col KPI Strip */
+    .kpi-strip {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      border: 1px solid var(--border); border-radius: 16px; background: var(--surface); overflow: hidden; margin-top: 38px;
+    }
+    .kpi-cell { min-width: 0; padding: 20px 12px; text-align: center; border-right: 1px solid var(--border); }
+    .kpi-cell:last-child { border-right: none; }
+    .kpi-val { font-family: var(--font-display); font-size: 27px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; }
+    .kpi-lbl { font-size: 12px; font-weight: 600; color: var(--ink); margin-top: 5px; }
+    .kpi-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted-soft); margin-top: 4px; line-height: 1.35; }
+    .kpi-footnote {
+      margin: 10px 0 0; padding: 0 4px;
+      font-size: 11.4px; color: var(--muted); line-height: 1.62; text-align: left;
+    }
+    .kpi-footnote strong { color: var(--ink); font-weight: 600; }
+    .kpi-note-line + .kpi-note-line { margin-top: 2px; }
+
+    /* Sections */
+    section { padding: 54px 0; border-top: 1px solid var(--border); }
+    .sec-eyebrow { font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pine); }
+    .sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+    .sec-title { font-family: var(--font-display); font-size: clamp(23px, 3vw, 30px); font-weight: 800; letter-spacing: -0.025em; margin-top: 4px; line-height: 1.2; }
+    .sec-desc { font-size: 14px; color: var(--muted); max-width: 680px; margin-top: 6px; }
+
+    /* Native Retina Interactive Race Player */
+    .race-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      overflow: hidden; margin-bottom: 22px;
+    }
+    .race-stage { padding: 18px 18px 14px; background: #FAFAF8; }
+    .race-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      flex-wrap: nowrap; margin-bottom: 13px;
+    }
+    .race-brand { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+    .race-title { font-family: var(--font-display); font-size: 17.5px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); line-height: 1.2; }
+    .race-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+    .race-clock {
+      font-family: var(--font-mono); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+      padding: 7px 14px; border-radius: 999px; background: var(--ink); color: #FFFFFF; white-space: nowrap;
+    }
+    .race-row-block + .race-row-block { margin-top: 14px; }
+    .race-row-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      flex-wrap: wrap; margin-bottom: 8px;
+    }
+    .race-row-title { font-family: var(--font-mono); font-size: 10.8px; font-weight: 700; letter-spacing: 0.03em; color: var(--ink); }
+    .race-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .race-lane {
+      min-width: 0; border-radius: 14px; padding: 11px 12px 12px;
+      display: flex; flex-direction: column;
+    }
+    .race-lane.lane-oat { background: #F4F5F1; color: #2A3531; }
+    .race-lane.lane-peri { background: #FBF6EC; color: #6E5018; }
+    .race-lane.lane-mint { background: #ECF6F4; color: #1B4E4F; }
+    .race-lane-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .race-lane-name { font-family: var(--font-display); font-size: 13.5px; font-weight: 800; letter-spacing: -0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .race-ms-pill {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums;
+      padding: 2px 8px; border-radius: 999px; background: #FFFFFF; color: inherit; white-space: nowrap;
+    }
+    .race-status-pill {
+      align-self: flex-start; margin-top: 5px;
+      font-family: var(--font-mono); font-size: 9.8px; font-weight: 700; font-variant-numeric: tabular-nums;
+      padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+    }
+    .race-status-pill.pass { background: #3D9A9B; color: #FFFFFF; }
+    .race-status-pill.miss { background: #FFFFFF; color: #7A544B; }
+    .lane-peri .race-status-pill.miss { background: #FFFFFF; color: #9A6B19; }
+    .race-viewport {
+      position: relative; margin-top: 8px; aspect-ratio: 2 / 1;
+      border-radius: 9px; overflow: hidden; background: #1D2825;
+    }
+    .race-canvas { width: 100%; height: 100%; display: block; }
+    .race-done-banner {
+      position: absolute; left: 7px; right: 7px; bottom: 7px;
+      padding: 4.5px 9px; border-radius: 8px;
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.72);
+      box-shadow: 0 3px 10px rgba(20, 30, 27, 0.12);
+      display: none; align-items: center; justify-content: space-between; gap: 6px;
+      color: #1C2522; pointer-events: none;
+    }
+    .race-done-banner.visible { display: flex; }
+    .race-done-t { display: inline-flex; align-items: center; gap: 5.5px; font-family: var(--font-display); font-size: 12px; font-weight: 800; letter-spacing: -0.01em; color: #1C2522; white-space: nowrap; }
+    .race-done-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .done-pt .race-done-dot { background: #8E9B95; }
+    .done-trt .race-done-dot { background: #E9B44C; }
+    .done-hero .race-done-dot { background: #3D9A9B; }
+    .race-done-sub { font-family: var(--font-mono); font-size: 9px; font-weight: 700; white-space: nowrap; }
+    .done-pt .race-done-sub { color: #5C6863; }
+    .done-trt .race-done-sub { color: #9A6B19; }
+    .done-hero .race-done-sub { color: #1B4E4F; }
+    .race-meta {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      margin-top: 7px; font-family: var(--font-mono); font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums;
+    }
+    .race-track { height: 7px; border-radius: 999px; background: #FFFFFF; padding: 1.5px; margin-top: 4px; overflow: hidden; }
+    .race-fill { height: 100%; border-radius: 999px; width: 0%; }
+    .lane-oat .race-fill { background: #A7B2AC; }
+    .lane-peri .race-fill { background: #E9B44C; }
+    .lane-mint .race-fill { background: #3D9A9B; }
+    .race-legend {
+      display: flex; align-items: center; gap: 15px; flex-wrap: wrap;
+      padding: 7px 12px; margin-bottom: 12px; border-radius: 10px;
+      background: #FFFFFF; border: 1px solid var(--border);
+      font-size: 11px; font-weight: 600; color: var(--muted);
+    }
+    .race-lg-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .race-lg-dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; flex-shrink: 0; }
+    .brk-wrap {
+      margin-top: 6px; padding-top: 5px;
+      border-top: 1px dashed rgba(28, 37, 34, 0.10);
+    }
+    .brk-labels {
+      display: flex; align-items: center; justify-content: space-between; gap: 4px;
+      font-family: var(--font-mono); font-size: 9.2px; font-weight: 700; font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .brk-track {
+      height: 8px; border-radius: 999px; background: #FFFFFF; padding: 1.5px; margin-top: 3.5px;
+      display: flex; align-items: center; gap: 1.5px; overflow: hidden;
+    }
+    .brk-seg { height: 100%; border-radius: 999px; min-width: 0; }
+    .seg-model { background: #3D9A9B; }
+    .seg-wait { background: #A8DCD4; }
+    .seg-over { background: #E08882; }
+    .race-controls {
+      padding: 10px 18px; background: var(--surface); border-top: 1px solid var(--border);
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .race-btn {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+      padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border-strong);
+      background: var(--surface-sub); color: var(--ink); cursor: pointer; white-space: nowrap;
+    }
+    .race-btn:hover { background: var(--mint-bg); border-color: var(--pine); color: var(--pine-deep); }
+    .race-btn.primary { background: var(--pine-deep); border-color: var(--pine-deep); color: #FFFFFF; }
+    .race-btn.primary:hover { background: var(--pine); border-color: var(--pine); color: #FFFFFF; }
+    .race-scrub { flex: 1; min-width: 150px; accent-color: var(--pine); cursor: pointer; height: 4px; }
+    .race-time-txt { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .race-caption {
+      padding: 12px 18px; background: var(--surface-sub); border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      font-size: 12.2px; color: var(--muted);
+    }
+    .race-disclaimer {
+      margin-top: 12px; padding: 9px 13px; border-radius: 10px;
+      background: #FFFFFF; border: 1px solid var(--border);
+      font-size: 11px; color: var(--muted); line-height: 1.55;
+    }
+    .race-disc-line + .race-disc-line { margin-top: 3px; }
+    .race-disclaimer strong { color: var(--ink); font-weight: 600; }
+
+    /* Rollout 2x2 Video Gallery (Unified Outer Card matching .race-card) */
+    .rollout-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      overflow: hidden;
+    }
+    .rollout-stage { padding: 18px; background: #FAFAF8; }
+    .rollout-top {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;
+      flex-wrap: wrap; margin-bottom: 14px;
+    }
+    .rollout-top-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
+    .video-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .video-card { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+    .video-frame { position: relative; background: #141716; aspect-ratio: 2 / 1; overflow: hidden; }
+    .video-frame video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .cam-badges { position: absolute; bottom: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; pointer-events: none; }
+    .cam-badge { font-family: var(--font-mono); font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: rgba(29, 40, 37, 0.74); color: #F6F7F4; }
+    .video-meta { padding: 14px 16px 15px; display: flex; flex-direction: column; gap: 6px; }
+    .video-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .pill { display: inline-block; font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; }
+    .pill-mint { background: var(--mint-bg); color: var(--pine-deep); }
+    .pill-peri { background: var(--peri-bg); color: var(--peri-deep); }
+    .pill-clay { background: var(--clay-bg); color: var(--clay-deep); }
+    .pill-oat { background: var(--surface-sub); color: var(--muted); border: 1px solid var(--border); }
+    .video-prompt { font-size: 13.5px; font-weight: 600; color: var(--ink); line-height: 1.4; }
+
+    /* Splits & Panels */
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 32px; align-items: center; }
+    .split-rev { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+    .card-panel { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 22px; }
+    .callout-soft { margin-top: 16px; padding: 13px 16px; border-radius: 12px; background: var(--clay-bg); color: var(--clay-deep); font-size: 13px; line-height: 1.5; }
+    .callout-mint { background: var(--mint-bg); color: var(--pine-deep); }
+
+    /* Toggle Pills */
+    .seg-toggle { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--surface-sub); border: 1px solid var(--border); gap: 2px; flex-wrap: wrap; }
+    .seg-btn { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; padding: 5px 12px; border-radius: 999px; border: none; background: transparent; color: var(--muted); cursor: pointer; }
+    .seg-btn.active { background: var(--pine); color: #FFFFFF; }
+
+    /* Section 02 Unified Latency Board (Header matching .rollout-card + Palette 4 Bars | Inline Table) */
+    .lat-board {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      overflow: hidden;
+    }
+    .lat-body {
+      padding: 18px; background: #FAFAF8;
+      display: flex; flex-direction: column;
+    }
+    .lat-split { display: grid; grid-template-columns: minmax(0, 0.90fr) minmax(0, 1.16fr); gap: 12px; align-items: stretch; }
+    .lat-bar-panel {
+      min-width: 0; background: #F4F5F1; border-radius: 14px; padding: 14px 15px;
+      display: flex; flex-direction: column; justify-content: flex-start;
+    }
+    .lat-bar-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-wrap: wrap; min-height: 30px; padding-bottom: 8px; margin-bottom: 10px;
+      border-bottom: 1px solid #E4E8E2;
+    }
+    .lat-seg {
+      display: inline-flex; padding: 2.5px; border-radius: 999px;
+      background: #E8ECE7; border: 1px solid var(--border); gap: 2px;
+    }
+    .lat-seg-btn {
+      font-family: var(--font-mono); font-size: 10.4px; font-weight: 700;
+      padding: 4px 10.5px; border-radius: 999px; border: none; background: transparent;
+      color: var(--muted); cursor: pointer; white-space: nowrap;
+    }
+    .lat-seg-btn.active {
+      background: #FFFFFF; color: #1B4E4F;
+      box-shadow: 0 1px 3px rgba(28, 37, 34, 0.08);
+    }
+    .p4-bars { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+    .p4-row {
+      display: grid; grid-template-columns: 146px minmax(0, 1fr) 118px;
+      align-items: center; gap: 8px;
+    }
+    .p4-lbl { font-size: 11.5px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .p4-lbl.hero-3c { font-weight: 800; color: #1B4E4F; }
+    .p4-lbl.hero-2c { font-weight: 800; color: #7A5816; }
+    .p4-lbl.trt { font-weight: 700; color: #8F3E38; }
+    .p4-track {
+      height: 15px; border-radius: 999px; background: #FFFFFF; padding: 3px;
+      display: flex; align-items: center; overflow: hidden;
+    }
+    .p4-fill { height: 100%; border-radius: 999px; transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+    .p4-fill.dashed {
+      background: repeating-linear-gradient(-45deg, #E8B1AD, #E8B1AD 5px, #F4D4D1 5px, #F4D4D1 10px) !important;
+    }
+    .p4-val {
+      display: flex; align-items: center; justify-content: flex-end; gap: 5px;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .mini-chip {
+      font-family: var(--font-mono); font-size: 9.2px; font-weight: 700;
+      padding: 1.5px 6px; border-radius: 999px; background: #FFFFFF; color: var(--muted);
+    }
+    .mini-chip.c-teal { background: #DCEEEA; color: #1B4E4F; }
+    .mini-chip.c-gold { background: #F7EFE0; color: #7A5816; }
+    .mini-chip.c-coral { background: #FBECEB; color: #8F3E38; }
+    .p4-val .mini-chip { min-width: 52px; text-align: center; }
+    .lat-tbl-panel {
+      min-width: 0; background: #FFFFFF; border-radius: 14px; padding: 12px 12px;
+      border: 1px solid var(--border); overflow-x: auto;
+      display: flex; align-items: stretch;
+    }
+    table.lat-mini-tbl { width: 100%; border-collapse: collapse; font-size: 11.2px; }
+    table.lat-mini-tbl th, table.lat-mini-tbl td { padding: 7.5px 4.5px; border-bottom: 1px solid #EEF1EC; text-align: left; white-space: nowrap; }
+    table.lat-mini-tbl th:first-child, table.lat-mini-tbl td:first-child { padding-left: 8px; }
+    table.lat-mini-tbl th:last-child, table.lat-mini-tbl td:last-child { padding-right: 8px; }
+    table.lat-mini-tbl th {
+      font-family: var(--font-mono); font-size: 9.2px; text-transform: uppercase;
+      letter-spacing: 0.02em; color: var(--muted); line-height: 1.28; vertical-align: bottom;
+    }
+    table.lat-mini-tbl th .th-sub {
+      display: block; font-size: 8.2px; font-weight: 600; color: var(--muted-soft);
+      text-transform: none; letter-spacing: 0.01em; margin-top: 1px;
+    }
+    table.lat-mini-tbl td.num, table.lat-mini-tbl th.num {
+      text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    }
+    table.lat-mini-tbl tr:last-child td { border-bottom: none; }
+    table.lat-mini-tbl tr.r3c td { background: #ECF6F4; font-weight: 700; color: #1B4E4F; }
+    table.lat-mini-tbl tr.r2c td { background: #FBF6EC; font-weight: 700; color: #7A5816; }
+    .lat-note {
+      margin-top: 10px; padding: 0 2px;
+      font-size: 10.8px; color: var(--muted); line-height: 1.45;
+    }
+
+    /* Section 04 & 05 Palette 4 Unified Boards (Small Multiples Bullet Scale + Tabbed Workbench + BibTeX) */
+    .u-board {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      overflow: hidden;
+    }
+    .u-body {
+      padding: 12px; background: #FAFAF8;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .u-foot {
+      padding: 10px 16px; background: var(--surface); border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      font-size: 10.8px; color: var(--muted); line-height: 1.45;
+    }
+    .fid-top-2grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+      margin-bottom: 16px;
+    }
+    .arch-kpi.ak-gold { background: #FBF7EE; border-color: #EAE0C8; }
+    .arch-kpi-val.dual-val {
+      display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-variant-numeric: tabular-nums;
+    }
+    .arch-kpi-val .val-sep { font-weight: 600; opacity: 0.35; font-size: 19px; }
+    .arch-kpi-val .val-tag {
+      font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+      padding: 2px 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(0, 0, 0, 0.06); color: var(--muted);
+    }
+    .fid-body {
+      padding: 18px; background: #FAFAF8;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .fid-body .rollout-top { margin-bottom: 2px; }
+    .f4-split-dual {
+      display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.18fr);
+      gap: 12px; align-items: stretch;
+    }
+    .f4-panel {
+      min-width: 0; background: #FFFFFF; border: 1px solid var(--border); border-radius: 14px;
+      padding: 13px 14px 13px; display: flex; flex-direction: column; justify-content: flex-start;
+      overflow-x: auto;
+    }
+    .f4-panel-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-wrap: wrap; margin-bottom: 9px;
+    }
+    .f4-panel-title {
+      font-family: var(--font-mono); font-size: 10.2px; font-weight: 700;
+      letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink);
+    }
+    table.lib-tbl tr.row-min td {
+      font-size: 10.6px; color: var(--muted); padding-top: 7.5px; padding-bottom: 7.5px;
+      background: #FAFAF8; border-top: 1px solid #EEF1EC; border-bottom: none;
+    }
+    table.lib-tbl tr.row-min td.suite-name { font-weight: 600; color: var(--muted); }
+    table.lib-tbl tr.row-min td.trt-col { color: #8F3E38; font-weight: 600; }
+    table.lib-tbl tr.row-min td.avg-3c { font-weight: 700; color: #1B4E4F; background: rgba(236, 246, 244, 0.32); }
+    table.lib-tbl tr.row-min td.avg-2c { font-weight: 700; color: #7A5816; background: rgba(251, 246, 236, 0.35); }
+    table.lib-tbl tr.row-min td:first-child { border-radius: 0 0 0 7px; }
+    table.lib-tbl tr.row-min td:last-child { border-radius: 0 0 7px 0; }
+    #fid-tbl-panel table.lib-tbl tbody td { padding-top: 8.6px; padding-bottom: 8.6px; }
+
+    /* Crisp Dual-Config R1/R2/Avg LIBERO & Action Fidelity Tables */
+    table.lib-tbl { width: 100%; border-collapse: collapse; font-size: 11px; }
+    table.lib-tbl th, table.lib-tbl td { padding: 7.5px 5px; border-bottom: 1px solid #EEF1EC; text-align: left; white-space: nowrap; }
+    table.lib-tbl th:first-child, table.lib-tbl td:first-child { padding-left: 7px; }
+    table.lib-tbl th:last-child, table.lib-tbl td:last-child { padding-right: 7px; }
+    table.lib-tbl th {
+      font-family: var(--font-mono); font-size: 8.8px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted);
+    }
+    table.lib-tbl th.grp-3c {
+      text-align: center; background: #ECF6F4; color: #1B4E4F;
+      border-bottom: 1.5px solid #CFE3DF; border-left: 2px solid #FFFFFF;
+      border-radius: 7px 7px 0 0; padding: 5px 4px;
+    }
+    table.lib-tbl th.grp-2c {
+      text-align: center; background: #FBF6EC; color: #7A5816;
+      border-bottom: 1.5px solid #EADBC0; border-left: 2px solid #FFFFFF;
+      border-radius: 7px 7px 0 0; padding: 5px 4px;
+    }
+    table.lib-tbl th.sub-h { font-size: 8.4px; padding: 4.5px 4px; background: #FAFAF8; }
+    table.lib-tbl th.sub-3c { background: #F5FAF9; color: #1E696A; }
+    table.lib-tbl th.sub-2c { background: #FDFBF6; color: #8B6418; }
+    table.lib-tbl th.col-sep, table.lib-tbl td.col-sep { border-left: 1px solid #E8ECE7; padding-left: 7px; }
+    table.lib-tbl td.num, table.lib-tbl th.num {
+      text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    }
+    table.lib-tbl tr:last-child td { border-bottom: none; }
+    table.lib-tbl td.suite-name { font-weight: 700; color: var(--ink); }
+    table.lib-tbl td.bf16-col { color: var(--muted); font-weight: 600; }
+    table.lib-tbl td.trt-col { color: #8F3E38; font-weight: 600; }
+    table.lib-tbl td.run-col { color: var(--muted); font-size: 10.4px; }
+    table.lib-tbl td.avg-3c { font-weight: 800; color: #1B4E4F; background: rgba(236, 246, 244, 0.45); }
+    table.lib-tbl td.avg-2c { font-weight: 800; color: #7A5816; background: rgba(251, 246, 236, 0.55); }
+    table.lib-tbl tr.row-avg td {
+      background: #ECF6F4; font-weight: 800; color: #1B4E4F;
+      border-top: 1.5px solid #CFE3DF;
+    }
+    table.lib-tbl tr.row-avg td.bf16-col { color: var(--ink); }
+    table.lib-tbl tr.row-avg td.trt-col { color: #8F3E38; background: #FAF1F0; }
+    table.lib-tbl tr.row-avg td.run-col { color: #365C56; }
+    table.lib-tbl tr.row-avg td.avg-2c { color: #7A5816; background: #F7EFE0; }
+    table.lib-tbl tr.row-avg td.run-2c { color: #8B6418; background: #FBF6EC; }
+    table.lib-tbl tr.row-avg td:first-child { border-radius: 7px 0 0 7px; }
+    table.lib-tbl tr.row-avg td:last-child { border-radius: 0 7px 7px 0; }
+
+    /* Section 05: 3-Step Quick Start + Equal-Height Envs/Roadmap Split + Standalone BibTeX */
+    .qs-head-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .qs-link-pill {
+      font-size: 12px; font-weight: 600; color: var(--muted);
+      padding: 4.5px 11px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface); text-decoration: none; white-space: nowrap;
+    }
+    .qs-link-pill:hover { border-color: var(--pine); color: var(--pine-deep); text-decoration: none; }
+    .step-3grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+      align-items: stretch;
+    }
+    .step-card.step-wide { grid-column: 1 / -1; }
+    .step-card {
+      min-width: 0; background: #FFFFFF; border: 1px solid var(--border); border-radius: 14px;
+      padding: 13px 14px;
+      display: grid; grid-template-rows: auto 1fr; gap: 10px;
+    }
+    .step-head-block { display: flex; flex-direction: column; }
+    .step-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .step-num {
+      font-family: var(--font-mono); font-size: 10px; font-weight: 800;
+      padding: 2px 8px; border-radius: 999px; background: #ECF6F4; color: #1B4E4F;
+    }
+    .step-title { font-family: var(--font-display); font-size: 14px; font-weight: 800; color: var(--ink); margin-top: 6px; line-height: 1.25; }
+    .step-sub { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+    .step-code {
+      position: relative; background: #1B2422; color: #E8F0ED; border-radius: 10px;
+      padding: 11px 12px; font-size: 10.3px; line-height: 1.62; overflow-x: auto;
+      display: flex; align-items: flex-start;
+    }
+    .step-code pre { margin: 0; font-family: var(--font-mono); white-space: pre; width: 100%; }
+    .step-code .copy-btn { top: 8px; right: 8px; font-size: 9.4px; padding: 2.5px 7.5px; border-radius: 6px; }
+    .tok-c { color: #7EA59F; }
+    .tok-k { color: #7ED0CC; font-weight: 600; }
+    .tok-f { color: #F2C97D; }
+    .qs-link-note {
+      font-size: 11.2px; color: var(--muted); padding: 0 2px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+
+    .env-rm-split {
+      display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+      gap: 12px; margin-top: 12px; align-items: stretch;
+    }
+    .qs-sub-card {
+      min-width: 0; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 15px 16px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .qs-sub-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .qs-sub-eyebrow {
+      font-family: var(--font-mono); font-size: 10.4px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
+    }
+    .qs-sub-hint { font-family: var(--font-mono); font-size: 9.4px; font-weight: 600; color: var(--muted); }
+    .env-list { display: flex; flex-direction: column; gap: 7px; flex: 1; justify-content: space-between; }
+    .env-item {
+      background: #F6F7F4; border: 1px solid #ECEFE9; border-radius: 10px; padding: 8.5px 11px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 11.6px; font-weight: 600; color: var(--ink);
+    }
+    .env-item.env-primary {
+      background: #ECF6F4; border-color: #CFE3DF; color: #1B4E4F;
+    }
+    .env-item code {
+      font-family: var(--font-mono); font-size: 9.8px; font-weight: 700;
+      color: #1B4E4F; background: #ECF6F4; padding: 2px 7px; border-radius: 6px; white-space: nowrap;
+    }
+    .env-primary code { background: #FFFFFF; }
+
+    .rm-stack { display: flex; flex-direction: column; gap: 9px; flex: 1; justify-content: space-between; }
+    .rm-box { border-radius: 12px; padding: 11px 13px; display: flex; flex-direction: column; gap: 7px; }
+    .rm-box.v10 { background: #ECF6F4; border: 1px solid #CFE3DF; flex: 1; justify-content: center; }
+    .rm-box.nxt { background: #FBF7EE; border: 1px solid #EAE0C8; }
+    .rm-box-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .rm-ver-wrap { display: inline-flex; align-items: center; gap: 8px; }
+    .rm-pill {
+      font-family: var(--font-mono); font-size: 10px; font-weight: 800;
+      padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+    }
+    .rm-box.v10 .rm-pill { background: #1B4E4F; color: #FFFFFF; }
+    .rm-box.nxt .rm-pill { background: #A67617; color: #FFFFFF; }
+    .rm-title { font-family: var(--font-display); font-size: 13px; font-weight: 800; color: var(--ink); }
+    .rm-bullets { list-style: none; display: flex; flex-direction: column; gap: 4.5px; padding-left: 2px; }
+    .rm-bullets li {
+      position: relative; padding-left: 13px; font-size: 11.8px; font-weight: 500;
+      color: #1D3B37; line-height: 1.42;
+    }
+    .rm-bullets li::before {
+      content: ""; position: absolute; left: 0; top: 7px;
+      width: 5px; height: 5px; border-radius: 50%; background: #36786D;
+    }
+    .rm-next-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .rm-next-txt { font-size: 12.2px; font-weight: 700; color: #6E4F12; }
+
+    .bib-card {
+      margin-top: 12px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 15px 17px;
+    }
+    .bib-card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .code-box { position: relative; min-width: 0; background: #1B2422; color: #E7F0EC; border-radius: 11px; padding: 12px 15px; font-size: 11.2px; line-height: 1.6; overflow-x: auto; margin-top: 9px; }
+    .code-box pre { margin: 0; padding-right: 54px; }
+    .copy-btn { position: absolute; top: 9px; right: 9px; font-family: var(--font-mono); font-size: 10px; font-weight: 700; padding: 3px 9px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.09); color: #DCEAE4; cursor: pointer; }
+    .copy-btn:hover { background: rgba(61, 154, 155, 0.35); }
+
+    /* Stage Tabs & SM110 Hardware Telemetry Cards */
+    .arch-kpi-grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+      margin-bottom: 16px;
+    }
+    .arch-kpi {
+      min-width: 0; border-radius: 14px; padding: 14px 15px; border: 1px solid var(--border);
+      display: flex; flex-direction: column;
+    }
+    .arch-kpi.ak-mint { background: #F3F8F5; border-color: #CFE3D7; }
+    .arch-kpi.ak-peri { background: #F3F6FB; border-color: #D2DFEE; }
+    .arch-kpi.ak-clay { background: #FBF5F1; border-color: #EAD4C6; }
+    .arch-kpi.ak-oat  { background: var(--surface-sub); border-color: var(--border); }
+    .arch-kpi-eyebrow {
+      font-family: var(--font-mono); font-size: 9.8px; font-weight: 700;
+      letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted);
+    }
+    .arch-kpi-val {
+      font-family: var(--font-display); font-size: 23px; font-weight: 800;
+      letter-spacing: -0.025em; line-height: 1.15; margin-top: 5px;
+    }
+    .arch-kpi-lbl { font-size: 12px; font-weight: 600; color: var(--ink); margin-top: 5px; line-height: 1.35; }
+    .arch-kpi-sub { font-family: var(--font-mono); font-size: 10.2px; color: var(--muted); margin-top: 4px; line-height: 1.35; }
+
+    /* Section 03 Unified Stage Profiling Board (Header matching .rollout-card + Pastel Panels) */
+    .stage-board {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      overflow: hidden;
+    }
+    .stage-board-body {
+      padding: 18px; background: #FAFAF8;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .stage-board-body .rollout-top { margin-bottom: 2px; }
+    .stage-sub-line { line-height: 1.5; }
+    .stage-sub-line + .stage-sub-line { margin-top: 2px; }
+    .stage-sub-line strong { color: var(--ink); font-weight: 600; }
+    .stage-lat-panel {
+      background: #F4F5F1; border-radius: 14px; padding: 13px 16px 14px;
+    }
+    .stage-panel-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-wrap: wrap; margin-bottom: 11px;
+    }
+    .stage-panel-title {
+      font-family: var(--font-mono); font-size: 10.6px; font-weight: 700;
+      letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink);
+    }
+    .stage-head-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .stage-ov-legend { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; font-size: 10.6px; font-weight: 600; color: var(--ink); }
+    .swatch-lbl { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .swatch { width: 9px; height: 9px; border-radius: 999px; display: inline-block; flex-shrink: 0; }
+    .white-pill {
+      font-family: var(--font-mono); font-size: 10.2px; font-weight: 700; font-variant-numeric: tabular-nums;
+      padding: 2.5px 9px; border-radius: 999px; background: #FFFFFF; color: var(--ink); white-space: nowrap;
+    }
+    .stage-3col {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0;
+    }
+    .stage-col { min-width: 0; padding: 0 14px; border-right: 1px solid #E2E6DF; }
+    .stage-col:first-child { padding-left: 0; }
+    .stage-col:last-child { padding-right: 0; border-right: none; }
+    .stage-col-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      margin-bottom: 8px;
+    }
+    .stage-compact-name { font-family: var(--font-display); font-size: 14.5px; font-weight: 800; color: var(--ink); }
+    .stage-bars-col { display: flex; flex-direction: column; gap: 5.5px; min-width: 0; }
+    .sbar-line { display: grid; grid-template-columns: minmax(0, 1fr) 62px; align-items: center; gap: 8px; min-width: 0; }
+    .sbar-track { height: 13px; border-radius: 999px; background: #FFFFFF; padding: 2px; display: flex; align-items: center; overflow: hidden; }
+    .sbar-fill { height: 100%; border-radius: 999px; }
+    .sbar-val { font-family: var(--font-mono); font-size: 10.4px; font-weight: 700; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+    .nsys-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+    }
+    .nsys-card {
+      min-width: 0; border-radius: 14px; padding: 13px 15px 14px;
+    }
+    .nsys-card.nsys-3c { background: #F7EFE0; color: #6A4E16; }
+    .nsys-card.nsys-2c { background: #DCEEEA; color: #1B4E4F; }
+    .nsys-card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-wrap: wrap; margin-bottom: 10px;
+    }
+    .nsys-card-title {
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+      letter-spacing: 0.04em; text-transform: uppercase; color: inherit;
+    }
+    .nsys-card.nsys-3c .white-pill { color: #6A4E16; }
+    .nsys-card.nsys-2c .white-pill { color: #1B4E4F; }
+    .donut-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .donut-tile {
+      background: rgba(255, 255, 255, 0.94); border-radius: 12px; padding: 9px 6px 8px;
+      display: flex; flex-direction: column; align-items: center; text-align: center;
+      box-shadow: 0 1px 2px rgba(28, 37, 34, 0.03);
+    }
+    .donut-stage { font-family: var(--font-display); font-size: 13px; font-weight: 800; color: var(--ink); margin-top: 3px; }
+    .donut-stat { font-family: var(--font-mono); font-size: 9.7px; font-weight: 700; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+    .donut-arc { cursor: pointer; transition: opacity 0.12s ease; }
+    .donut-arc:hover { opacity: 0.80; }
+    #stage-tip {
+      position: fixed; z-index: 999; pointer-events: none; opacity: 0;
+      background: #1B2422; color: #F5F7F6; border-radius: 9px;
+      padding: 7px 10px; font-family: var(--font-mono); font-size: 11px; line-height: 1.45;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18); transition: opacity 0.1s ease;
+    }
+    #stage-tip.show { opacity: 1; }
+    .stage-board-note {
+      padding: 2px 2px 0;
+    }
+    .nsys-legend-items { display: flex; align-items: center; gap: 13px; flex-wrap: wrap; font-size: 11.2px; font-weight: 600; color: var(--ink); }
+
+    .f4-chart-foot {
+      margin-top: 9px; font-family: var(--font-mono); font-size: 9.2px; font-weight: 700;
+      color: #1B4E4F; display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+    }
+
+    footer { border-top: 1px solid var(--border); padding: 32px 0 48px; font-size: 12.5px; color: var(--muted); }
+    .footer-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+
+    @media (max-width: 860px) {
+      .kpi-strip, .repo-inc-grid { grid-template-columns: repeat(2, 1fr); }
+      .fid-top-2grid, .arch-kpi-grid { grid-template-columns: 1fr; }
+      .kpi-cell:nth-child(2) { border-right: none; }
+      .kpi-cell:nth-child(1), .kpi-cell:nth-child(2) { border-bottom: 1px solid var(--border); }
+      .video-grid, .split, .split-rev, .race-grid, .nsys-grid, .stage-3col, .lat-split, .f4-split-dual, .step-3grid, .env-rm-split { grid-template-columns: 1fr; }
+      .stage-col { padding: 10px 0; border-right: none; border-bottom: 1px solid #E2E6DF; }
+      .stage-col:first-child { padding-top: 0; }
+      .stage-col:last-child { padding-bottom: 0; border-bottom: none; }
+      .race-top { flex-wrap: wrap; }
+      .nav-links { display: none; }
+      .p4-row { grid-template-columns: 142px minmax(0, 1fr) 98px; gap: 7px; }
+    }
+
+    @media (max-width: 640px) {
+      /* Global & Single-Row Compact Topbar */
+      .container { padding: 0 14px; }
+      .topbar-inner { padding: 10px 14px; gap: 8px; flex-wrap: nowrap; }
+      .brand { gap: 8px; min-width: 0; }
+      .brand-name { font-size: 17px; }
+      .brand-tag { display: none; }
+      .nav-actions { gap: 6px; flex-shrink: 0; }
+      .lang-btn, .gh-pill { font-size: 11px; padding: 4.5px 10px; }
+      section { padding: 36px 0; }
+      .sec-head { margin-bottom: 16px; gap: 10px; }
+      .sec-title { font-size: 22px; }
+      .sec-desc { font-size: 13px; }
+
+      /* Hero & 4-Cell KPI Strip */
+      .hero { padding: 26px 0 28px; }
+      .hero-wm { min-height: 56px; margin-bottom: 10px; }
+      .bh-svg { max-width: 264px; }
+      .eyebrow { font-size: 10px; padding: 5px 11px; border-radius: 12px; gap: 6px; line-height: 1.4; max-width: 100%; }
+      .eyebrow-dot { flex-shrink: 0; }
+      .hero h1 { font-size: clamp(23px, 7vw, 30px); margin-top: 12px; }
+      .hero-sub { font-size: 13.5px; margin-top: 10px; }
+      .hero-stack { gap: 6px; margin-top: 12px; }
+      .stack-chip { font-size: 10.5px; padding: 3.5px 9px; }
+      .hero-ctas { gap: 8px; margin-top: 18px; }
+      .hero-ctas .btn { font-size: 12.2px; padding: 8px 13px; }
+      .kpi-strip { margin-top: 24px; }
+      .kpi-cell { padding: 14px 8px; }
+      .kpi-val { font-size: 21px; }
+      .kpi-lbl { font-size: 11px; line-height: 1.3; }
+      .kpi-sub { font-size: 9.5px; white-space: normal; line-height: 1.35; }
+      .kpi-footnote { font-size: 10.6px; padding: 0 2px; line-height: 1.55; }
+
+      /* Section 01: Race Player & Rollouts */
+      .race-stage { padding: 12px 11px 11px; }
+      .race-top { flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 10px; }
+      .race-brand { align-items: flex-start; }
+      .race-brand > div { min-width: 0; }
+      .race-title { font-size: 14.5px; }
+      .race-sub { font-size: 10.8px; }
+      .race-clock { align-self: flex-start; font-size: 11.5px; padding: 5px 12px; }
+      .race-legend { gap: 6px 12px; padding: 7px 10px; font-size: 10.2px; }
+      .race-lane { padding: 10px 10px 11px; }
+      .brk-labels { font-size: 8.6px; flex-wrap: wrap; row-gap: 2px; }
+      .race-controls { padding: 10px 12px; gap: 7px; }
+      .race-scrub { flex: 1 0 100%; order: -1; min-width: 0; margin-bottom: 2px; }
+      .race-btn { font-size: 10.2px; padding: 4.5px 9px; }
+      .race-time-txt { font-size: 10.2px; margin-left: auto; }
+      .race-caption { padding: 10px 12px; font-size: 11.2px; }
+      .rollout-stage { padding: 12px 11px; }
+      .rollout-top { margin-bottom: 10px; gap: 8px; }
+      .video-row { flex-wrap: wrap; row-gap: 5px; }
+      .pill { white-space: nowrap; font-size: 10px; }
+      .video-meta { padding: 11px 12px 13px; }
+      .video-prompt { font-size: 12.5px; }
+
+      /* Section 02: Full-Width Stacked Bars & Compact Table */
+      .lat-body { padding: 12px 11px; }
+      .lat-bar-panel { padding: 12px 11px; }
+      .lat-bar-head { margin-bottom: 10px; }
+      .p4-bars { gap: 10px; }
+      .p4-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: "lbl val" "trk trk";
+        gap: 4px 8px;
+      }
+      .p4-lbl { grid-area: lbl; font-size: 11.2px; }
+      .p4-val { grid-area: val; font-size: 10.6px; }
+      .p4-track { grid-area: trk; height: 12px; }
+      .lat-tbl-panel { padding: 9px 10px; }
+      table.lat-mini-tbl { font-size: 9.8px; }
+      table.lat-mini-tbl th, table.lat-mini-tbl td { padding: 6.5px 3px; }
+      table.lat-mini-tbl th { font-size: 8.4px; }
+      .lat-note { margin-top: 8px; font-size: 10px; }
+
+      /* Section 03: SM110 Hardware Strip & Collision-Free 3-Col Donuts */
+      .arch-kpi-grid { gap: 8px; }
+      .arch-kpi { padding: 11px 10px; }
+      .arch-kpi-eyebrow { font-size: 8.5px; line-height: 1.3; }
+      .arch-kpi-val { font-size: 18px; white-space: nowrap; }
+      .arch-kpi-lbl { font-size: 11px; }
+      .arch-kpi-sub { font-size: 9.2px; }
+      .stage-board-body { padding: 12px 11px; gap: 10px; }
+      .stage-lat-panel { padding: 11px 11px 12px; }
+      .stage-panel-head .white-pill { white-space: normal; font-size: 9.3px; line-height: 1.35; text-align: left; }
+      .nsys-card { padding: 11px 10px 12px; }
+      .donut-grid { gap: 6px; }
+      .donut-tile { padding: 8px 4px 7px; min-width: 0; }
+      .donut-tile svg { width: 72px; height: 72px; }
+      .donut-stage { font-size: 11.5px; margin-top: 2px; }
+      .donut-stat { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 9px; line-height: 1.25; white-space: normal; }
+      .donut-sep { display: none; }
+      .stage-board-note { padding: 2px 1px 0; }
+      .nsys-legend-items { gap: 6px 10px; font-size: 10.4px; }
+
+      /* Section 04 & 05: Clean Mobile Tables, Non-Overlapping Copy Button & 1-Col Repo Cards */
+      .u-body, .fid-body { padding: 12px 11px; gap: 10px; }
+      .u-foot { padding: 9px 12px; font-size: 10px; }
+      .fid-top-2grid { gap: 8px; }
+      .f4-panel { padding: 11px 10px 10px; }
+      table.lib-tbl { font-size: 10px; }
+      table.lib-tbl th, table.lib-tbl td { padding: 6.5px 3.5px; }
+      table.lib-tbl th { font-size: 8.2px; }
+      .qs-env-col, .qs-term-col { padding: 11px 11px; }
+      .env-item { font-size: 11px; padding: 7.5px 10px; }
+      .qs-tab { font-size: 9.8px; padding: 4px 9px; }
+      .term-box, .code-box { padding: 36px 12px 12px; font-size: 10.4px; }
+      .term-box pre, .code-box pre { padding-right: 0; }
+      .repo-inc-grid { grid-template-columns: 1fr; gap: 8px; }
+      .repo-inc-card { padding: 11px 13px; }
+      .bib-card { padding: 14px 13px; margin-top: 12px; }
+      footer { padding: 24px 0 36px; font-size: 11.5px; }
+    }
+
+    .lat-controls-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#" class="brand">
+        <svg width="28" height="28" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="15" height="15" rx="4" fill="#36786D"/>
+          <rect x="19" y="2" width="15" height="15" rx="4" fill="#D9EAE0"/>
+          <rect x="2" y="19" width="15" height="15" rx="4" fill="#E5ECF5"/>
+          <rect x="19" y="19" width="15" height="15" rx="4" fill="#C96F53"/>
+        </svg>
+        <span class="brand-name">ThorInfer</span>
+        <span class="brand-tag">Blackwell SM110</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#rollouts" data-i18n="nav_rollouts">Rollouts</a>
+        <a href="#latency" data-i18n="nav_benchmarks">Benchmarks</a>
+        <a href="#architecture" data-i18n="nav_arch">SM110 Kernels</a>
+        <a href="#fidelity" data-i18n="nav_fidelity">Fidelity &amp; LIBERO</a>
+        <a href="#quickstart" data-i18n="nav_qs">Quick Start</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="lang-toggle" class="lang-btn">中文</button>
+        <a href="https://github.com/VeryHappyBeaver/ThorInfer" target="_blank" rel="noopener" class="gh-pill">GitHub ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- HERO -->
+    <div class="hero" id="hero-section">
+      <div class="hero-wm">
+        <svg class="bh-svg anim-enter" id="bauhaus-wm" width="376" height="76" viewBox="0 0 376 78" fill="none" role="img" aria-label="ThorInfer" title="Click to replay assembly">
+          <g class="bh-g bh-T" data-x="28">
+            <rect class="bh-part bh-t-bar" x="8" y="14" width="40" height="12" rx="4" fill="#3D9A9B"/>
+            <rect class="bh-part bh-t-stem" x="22" y="26" width="12" height="36" rx="3" fill="#1C2522"/>
+          </g>
+          <g class="bh-g bh-h" data-x="77">
+            <rect x="57" y="14" width="11" height="48" rx="3" fill="#1C2522"/>
+            <path class="bh-part bh-h-arch" d="M68 41 C68 31 76 28 84 28 C92 28 97 33 97 42 V62 H86 V43 C86 38 83 36 79 36 C74 36 68 39 68 45 Z" fill="#1C2522"/>
+          </g>
+          <g class="bh-g bh-O" data-x="124">
+            <g class="track-o" id="hero-track-o">
+              <circle cx="124" cy="45" r="17.5" fill="#E9B44C"/>
+              <path d="M124 27.5 A17.5 17.5 0 0 1 124 62.5 Z" fill="#3D9A9B"/>
+              <circle cx="124" cy="45" r="6.8" fill="#FAFBF9"/>
+              <circle cx="124" cy="32.5" r="2" fill="#FAFBF9" opacity="0.85"/>
+            </g>
+          </g>
+          <g class="bh-g bh-r" data-x="162">
+            <rect x="150" y="29" width="11" height="33" rx="3" fill="#1C2522"/>
+            <path class="bh-part bh-r-arc" d="M161 29 A13 13 0 0 1 174 42 H161 Z" fill="#E08882"/>
+          </g>
+          <g class="bh-g bh-I" data-x="194">
+            <rect class="bh-part bh-i-cap" x="188" y="14" width="12" height="11" rx="3.5" fill="#3D9A9B"/>
+            <rect class="bh-part bh-i-stem" x="188" y="29" width="12" height="33" rx="3" fill="#E9B44C"/>
+          </g>
+          <g class="bh-g bh-n" data-x="230">
+            <rect x="210" y="29" width="11" height="33" rx="3" fill="#1C2522"/>
+            <path class="bh-part bh-n-arch" d="M221 41 C221 31 229 28 236 28 C244 28 249 33 249 42 V62 H238 V43 C238 38 235 36 231 36 C226 36 221 39 221 45 Z" fill="#1C2522"/>
+          </g>
+          <g class="bh-g bh-f" data-x="273">
+            <path d="M266 62 V26 C266 17 272 13 282 13 H287 V23 H282 C278 23 277 25 277 29 V62 Z" fill="#3D9A9B"/>
+            <rect class="bh-part bh-f-bar" x="258" y="30" width="27" height="9.5" rx="3.5" fill="#E9B44C"/>
+          </g>
+          <g class="bh-g bh-e" data-x="310">
+            <path class="bh-part bh-e-body" d="M311 28 C321 28 328 35 328 45 V48 H303 C304 52 308 54 313 54 C317 54 321 53 324 50 L328 57 C324 61 318 63 312 63 C300 63 292 55 292 45 C292 35 300 28 311 28 Z M303 41 H318 C317 37 315 35 311 35 C307 35 304 37 303 41 Z" fill="#1C2522"/>
+          </g>
+          <g class="bh-g bh-r" data-x="350">
+            <rect x="338" y="29" width="11" height="33" rx="3" fill="#1C2522"/>
+            <path class="bh-part bh-r-arc" d="M349 29 A13 13 0 0 1 362 42 H349 Z" fill="#3D9A9B"/>
+          </g>
+        </svg>
+      </div>
+      <div class="eyebrow">
+        <span class="eyebrow-dot"></span>
+        <span data-i18n="hero_badge">NVIDIA Jetson AGX Thor · Blackwell SM110 · Open-Source VLA Inference</span>
+      </div>
+      <h1 id="hero-title">Real-time <span class="pi-up">π0.5</span> inference at <span style="white-space:nowrap;">36.0&nbsp;Hz</span> on Jetson Thor</h1>
+      <p class="hero-sub" data-i18n="hero_sub">
+        Hardware-native Blackwell SM110 FP8 runtime for π0.5 Vision-Language-Action control
+      </p>
+      <div class="hero-stack" aria-label="Core technology primitives">
+        <span class="stack-chip">CuTe DSL</span>
+        <span class="stack-chip">Triton Gluon</span>
+        <span class="stack-chip">tcgen05</span>
+        <span class="stack-chip">PDL</span>
+        <span class="stack-chip">CUDA Graph</span>
+      </div>
+      <div class="hero-ctas">
+        <a href="#quickstart" class="btn btn-primary" data-i18n="cta_qs">Quick Start ↓</a>
+        <a href="https://huggingface.co/VeryHappyBeaver/ThorInfer-pi05-libero" target="_blank" rel="noopener" class="btn btn-hf" data-i18n="cta_hf">Hugging Face Weights ↗</a>
+        <a href="https://github.com/VeryHappyBeaver/ThorInfer" target="_blank" rel="noopener" class="btn" data-i18n="cta_gh">GitHub Repository ↗</a>
+      </div>
+
+      <div class="kpi-strip" id="kpi-strip">
+        <div class="kpi-cell">
+          <div class="kpi-val" style="color:var(--clay);" id="kpi-1-val">27.8 ms</div>
+          <div class="kpi-lbl" id="kpi-1-lbl">MAXN 36.0 Hz (2-Image)</div>
+          <div class="kpi-sub" id="kpi-1-sub">3-Image 32.2 ms · 31.1 Hz</div>
+        </div>
+        <div class="kpi-cell">
+          <div class="kpi-val" style="color:var(--pine);" id="kpi-2-val">1.88×</div>
+          <div class="kpi-lbl" id="kpi-2-lbl">vs NVIDIA TRT FP8 (2-Image)</div>
+          <div class="kpi-sub" id="kpi-2-sub">3-Image 1.62× · 1.76× vs FP8+NVFP4</div>
+        </div>
+        <div class="kpi-cell">
+          <div class="kpi-val" style="color:var(--pine-deep);" id="kpi-3-val">96.08%</div>
+          <div class="kpi-lbl" id="kpi-3-lbl">LIBERO Closed-Loop (2-Image)</div>
+          <div class="kpi-sub" id="kpi-3-sub">3-Image 96.43% · BF16 96.85%</div>
+        </div>
+        <div class="kpi-cell">
+          <div class="kpi-val" style="color:var(--peri-deep);" id="kpi-4-val">0.999957</div>
+          <div class="kpi-lbl" id="kpi-4-lbl">40-Case Action Cosine (2-Image)</div>
+          <div class="kpi-sub" id="kpi-4-sub">3-Image 0.999958 · TRT 0.999715</div>
+        </div>
+      </div>
+      <div class="kpi-footnote" id="kpi-footnote"></div>
+    </div>
+
+    <!-- SECTION 1: REAL-TIME RACE + OFFICIAL LIBERO ROLLOUTS -->
+    <section id="rollouts">
+      <div class="sec-head" style="margin-bottom:20px;">
+        <div>
+          <div class="sec-eyebrow" data-i18n="sec1_eyebrow">01 · Closed-Loop Visual Showcase</div>
+          <h2 class="sec-title" data-i18n="roll_title">Inference Pacing Simulation &amp; Verified LIBERO Rollouts</h2>
+        </div>
+      </div>
+
+      <!-- Native Retina HTML5 Dual-Row (30Hz + 20Hz · MAXN · replan=1 Simulation) Interactive Race Player -->
+      <div class="race-card" id="race-player">
+        <div class="race-stage">
+          <div class="race-top">
+            <div class="race-brand">
+              <svg width="26" height="26" viewBox="0 0 36 36" fill="none" aria-hidden="true" style="flex-shrink:0;">
+                <rect x="2" y="2" width="15" height="15" rx="4" fill="#36786D"/>
+                <rect x="19" y="2" width="15" height="15" rx="4" fill="#D9EAE0"/>
+                <rect x="2" y="19" width="15" height="15" rx="4" fill="#E5ECF5"/>
+                <rect x="19" y="19" width="15" height="15" rx="4" fill="#C96F53"/>
+              </svg>
+              <div>
+                <div class="race-title" data-i18n="race_hdr_title">ThorInfer · 30 Hz &amp; 20 Hz Continuous Replanning Simulation (MAXN)</div>
+                <div class="race-sub" data-i18n="race_hdr_sub">Reference rollout: libero_spatial/task_00 (replan=1, 80 steps to success, 3rd-person + wrist)</div>
+              </div>
+            </div>
+            <div class="race-clock" id="race-clock">SIM CLOCK &nbsp;00.00 s</div>
+          </div>
+
+          <div class="race-legend" id="race-legend"></div>
+          <div id="race-rows-root"></div>
+          <div class="race-disclaimer" id="race-disclaimer"></div>
+        </div>
+
+        <div class="race-controls">
+          <button class="race-btn primary" id="race-play-btn">⏸ Pause</button>
+          <button class="race-btn" id="race-restart-btn">↺ 0s</button>
+          <input type="range" class="race-scrub" id="race-scrub" min="0" max="21.40" step="0.01" value="0" aria-label="Race timeline" />
+          <span class="race-time-txt" id="race-time-txt">00.00 / 21.40 s</span>
+          <a class="race-btn" href="./assets/race/wallclock_race.mp4?v=30top" target="_blank" rel="noopener">MP4 ↗</a>
+        </div>
+      </div>
+
+      <!-- 4 Verified Aligned Suite Rollouts (Unified Outer Card matching .race-card) -->
+      <div class="rollout-card" id="libero-rollouts-card">
+        <div class="rollout-stage">
+          <div class="rollout-top">
+            <div class="race-brand">
+              <svg width="26" height="26" viewBox="0 0 36 36" fill="none" aria-hidden="true" style="flex-shrink:0;">
+                <rect x="2" y="2" width="15" height="15" rx="4" fill="#36786D"/>
+                <rect x="19" y="2" width="15" height="15" rx="4" fill="#D9EAE0"/>
+                <rect x="2" y="19" width="15" height="15" rx="4" fill="#E5ECF5"/>
+                <rect x="19" y="19" width="15" height="15" rx="4" fill="#C96F53"/>
+              </svg>
+              <div>
+                <div class="race-title" data-i18n="lib_roll_title">LIBERO 4-Suite Closed-Loop Rollouts</div>
+                <div class="race-sub" data-i18n="lib_roll_sub">OpenPI official protocol (replan_steps=5, 4 suites × 10 tasks × 50 states, seed=7); 2 independent runs averaged per input.</div>
+              </div>
+            </div>
+            <div class="rollout-top-right">
+              <button id="toggle-play" class="race-btn">⏸ Pause Videos</button>
+            </div>
+          </div>
+
+          <div class="video-grid">
+            <article class="video-card">
+              <div class="video-frame">
+                <video class="rollout-video" preload="none" loop muted playsinline poster="./assets/rollouts/libero_spatial_poster.jpg">
+                  <source src="./assets/rollouts/libero_spatial.mp4" type="video/mp4" />
+                  <source src="./assets/rollouts/libero_spatial.webm" type="video/webm" />
+                </video>
+                <div class="cam-badges"><span class="cam-badge" data-i18n="cam_3rd">3rd-Person</span><span class="cam-badge" data-i18n="cam_wrist">Wrist Cam</span></div>
+              </div>
+              <div class="video-meta">
+                <div class="video-row">
+                  <span class="pill pill-mint" id="pill-spatial">LIBERO-SPATIAL</span>
+                  <span class="pill pill-oat" id="meta-spatial">2-Image 98.2% · 3-Image 98.8%</span>
+                </div>
+                <div class="video-prompt">“Pick up the black bowl between the plate and the ramekin and place it on the plate.”</div>
+              </div>
+            </article>
+
+            <article class="video-card">
+              <div class="video-frame">
+                <video class="rollout-video" preload="none" loop muted playsinline poster="./assets/rollouts/libero_object_poster.jpg">
+                  <source src="./assets/rollouts/libero_object.mp4" type="video/mp4" />
+                  <source src="./assets/rollouts/libero_object.webm" type="video/webm" />
+                </video>
+                <div class="cam-badges"><span class="cam-badge" data-i18n="cam_3rd">3rd-Person</span><span class="cam-badge" data-i18n="cam_wrist">Wrist Cam</span></div>
+              </div>
+              <div class="video-meta">
+                <div class="video-row">
+                  <span class="pill pill-peri" id="pill-object">LIBERO-OBJECT</span>
+                  <span class="pill pill-oat" id="meta-object">2-Image 98.7% · 3-Image 98.0%</span>
+                </div>
+                <div class="video-prompt">“Pick up the alphabet soup and place it in the basket.”</div>
+              </div>
+            </article>
+
+            <article class="video-card">
+              <div class="video-frame">
+                <video class="rollout-video" preload="none" loop muted playsinline poster="./assets/rollouts/libero_goal_poster.jpg">
+                  <source src="./assets/rollouts/libero_goal.mp4" type="video/mp4" />
+                  <source src="./assets/rollouts/libero_goal.webm" type="video/webm" />
+                </video>
+                <div class="cam-badges"><span class="cam-badge" data-i18n="cam_3rd">3rd-Person</span><span class="cam-badge" data-i18n="cam_wrist">Wrist Cam</span></div>
+              </div>
+              <div class="video-meta">
+                <div class="video-row">
+                  <span class="pill pill-clay" id="pill-goal">LIBERO-GOAL</span>
+                  <span class="pill pill-oat" id="meta-goal">2-Image 97.5% · 3-Image 98.2%</span>
+                </div>
+                <div class="video-prompt">“Open the top drawer and put the bowl inside.”</div>
+              </div>
+            </article>
+
+            <article class="video-card">
+              <div class="video-frame">
+                <video class="rollout-video" preload="none" loop muted playsinline poster="./assets/rollouts/libero_10_poster.jpg">
+                  <source src="./assets/rollouts/libero_10.mp4" type="video/mp4" />
+                  <source src="./assets/rollouts/libero_10.webm" type="video/webm" />
+                </video>
+                <div class="cam-badges"><span class="cam-badge" data-i18n="cam_3rd">3rd-Person</span><span class="cam-badge" data-i18n="cam_wrist">Wrist Cam</span></div>
+              </div>
+              <div class="video-meta">
+                <div class="video-row">
+                  <span class="pill pill-mint" id="pill-10">LIBERO-10</span>
+                  <span class="pill pill-oat" id="meta-10">2-Image 89.9% · 3-Image 90.7%</span>
+                </div>
+                <div class="video-prompt">“Turn on the stove and put the moka pot on it.”</div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: END-TO-END LATENCY BENCHMARKS (MAXN · PALETTE 4) -->
+    <section id="latency">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow" data-i18n="sec2_eyebrow">02 · End-to-End Latency (MAXN)</div>
+          <h2 class="sec-title" data-i18n="lat_title">Sustained &gt;30 Hz Policy Inference across 2- and 3-Image Inputs</h2>
+        </div>
+      </div>
+
+      <div class="lat-board">
+        <div class="lat-body">
+          <div class="rollout-top">
+            <div class="race-brand">
+              <svg width="26" height="26" viewBox="0 0 36 36" fill="none" aria-hidden="true" style="flex-shrink:0;">
+                <rect x="2" y="2" width="15" height="15" rx="4" fill="#36786D"/>
+                <rect x="19" y="2" width="15" height="15" rx="4" fill="#D9EAE0"/>
+                <rect x="2" y="19" width="15" height="15" rx="4" fill="#E5ECF5"/>
+                <rect x="19" y="19" width="15" height="15" rx="4" fill="#C96F53"/>
+              </svg>
+              <div>
+                <div class="race-title" data-i18n="lat_card_title">Multi-Backend Latency &amp; Inference Rate (MAXN)</div>
+                <div class="race-sub" data-i18n="lat_card_sub">Jetson AGX Thor (MAXN), pi05_libero (10-step denoise, action_horizon=10, 200-iter mean); Rate = 1000 / latency.</div>
+              </div>
+            </div>
+          </div>
+          <div class="lat-split">
+            <div class="lat-bar-panel">
+              <div class="lat-bar-head">
+                <span class="stage-panel-title" id="lat-panel-hdr">POLICY E2E LATENCY (MS)</span>
+                <div class="lat-seg" aria-label="Metric toggle">
+                  <button class="lat-seg-btn active" data-metric="e2e">policy_e2e</button>
+                  <button class="lat-seg-btn" data-metric="model">model</button>
+                </div>
+              </div>
+              <div class="p4-bars" id="lat-bars"></div>
+            </div>
+            <div class="lat-tbl-panel" id="lat-tbl-panel"></div>
+          </div>
+          <div class="lat-note" id="lat-panel-note"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: SM110 KERNEL OPTIMIZATION & PROFILING -->
+    <section id="architecture">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow" data-i18n="sec3_eyebrow">03 · Blackwell SM110 Kernel Optimization &amp; Profiling</div>
+          <h2 class="sec-title" data-i18n="arch_title">Native tcgen05 FP8 + Dual-Stream &amp; Cross-Op L2/PDL</h2>
+        </div>
+      </div>
+
+      <!-- 3-Card SM110 Hardware Engineering Strip (Verified MAXN) -->
+      <div class="arch-kpi-grid">
+        <div class="arch-kpi ak-mint">
+          <div class="arch-kpi-eyebrow" data-i18n="ak1_eye">NATIVE TCGEN05 FP8 · FULL STACK</div>
+          <div class="arch-kpi-val" style="color:var(--pine-deep);" data-i18n="ak1_val">0 Reg Spills</div>
+          <div class="arch-kpi-lbl" data-i18n="ak1_lbl">Full-Stack Native · Zero cuBLAS/cuDNN</div>
+          <div class="arch-kpi-sub" data-i18n="ak1_sub">CuTe DSL + Gluon · Fused Act/RoPE/Quant</div>
+        </div>
+        <div class="arch-kpi ak-peri">
+          <div class="arch-kpi-eyebrow" data-i18n="ak2_eye">20-SM TOPOLOGY · DUAL-STREAM</div>
+          <div class="arch-kpi-val" style="color:var(--peri-deep);" data-i18n="ak2_val">20/20 SM Active</div>
+          <div class="arch-kpi-lbl" data-i18n="ak2_lbl">16+4 SM Dual-Cluster · Fits 6+6+8 GPC</div>
+          <div class="arch-kpi-sub" data-i18n="ak2_sub">2-CTA W-Multicast · L2 Evict &amp; Discard</div>
+        </div>
+        <div class="arch-kpi ak-clay">
+          <div class="arch-kpi-eyebrow" data-i18n="ak3_eye">DENOISE · CROSS-OP L2 + PDL</div>
+          <div class="arch-kpi-val" style="color:var(--clay);" data-i18n="ak3_val">−11.9% Synergy</div>
+          <div class="arch-kpi-lbl" data-i18n="ak3_lbl">10-Step CUDA Graph · 15.77 → 13.90 ms</div>
+          <div class="arch-kpi-sub" data-i18n="ak3_sub">L2 −5.4% · PDL −4.9% · FC1 −25.1%</div>
+        </div>
+      </div>
+
+      <!-- Unified Compact Stage Latency + 3-Image / 2-Image NSYS Board -->
+      <div id="stage-tip"></div>
+      <div class="stage-board">
+        <div class="stage-board-body">
+          <div class="rollout-top">
+            <div class="race-brand">
+              <svg width="26" height="26" viewBox="0 0 36 36" fill="none" aria-hidden="true" style="flex-shrink:0;">
+                <rect x="2" y="2" width="15" height="15" rx="4" fill="#36786D"/>
+                <rect x="19" y="2" width="15" height="15" rx="4" fill="#D9EAE0"/>
+                <rect x="2" y="19" width="15" height="15" rx="4" fill="#E5ECF5"/>
+                <rect x="19" y="19" width="15" height="15" rx="4" fill="#C96F53"/>
+              </svg>
+              <div>
+                <div class="race-title" data-i18n="stage_card_title">Stage Latency &amp; Kernel Time Breakdown (MAXN)</div>
+                <div class="race-sub" data-i18n="stage_card_sub"><div class="stage-sub-line"><strong>Stage Latency:</strong> Per-stage standalone benchmarks on Jetson AGX Thor (MAXN, GPC 1.575 / EMC 4.266 GHz) with CUDA Graph, PDL &amp; L2 prefetch.</div><div class="stage-sub-line"><strong>Kernel Share:</strong> Same setup via NSYS (30-call median, CUDA Graph on, PDL &amp; L2 prefetch off; Prefill dual-stream uses concurrent span [min(start), max(end)]).</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="stage-lat-panel" id="stage-overview-root"></div>
+          <div class="nsys-grid" id="nsys-split-root"></div>
+          <div class="stage-board-note" id="nsys-legend-root"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: ACTION FIDELITY & LIBERO CLOSED-LOOP -->
+    <section id="fidelity">
+      <div class="sec-head" style="margin-bottom:18px;">
+        <div>
+          <div class="sec-eyebrow" style="color:#1E696A;" data-i18n="sec4_eyebrow">04 · Numerical Fidelity &amp; LIBERO Closed-Loop</div>
+          <h2 class="sec-title" id="fid-title" data-i18n="fid_title">Action Cosine 0.99995+ &amp; BF16-Level LIBERO Success</h2>
+        </div>
+      </div>
+
+      <div class="fid-top-2grid" id="fid-top-2grid"></div>
+
+      <div class="u-board">
+        <div class="fid-body">
+          <div class="rollout-top">
+            <div class="race-brand">
+              <svg width="26" height="26" viewBox="0 0 36 36" fill="none" aria-hidden="true" style="flex-shrink:0;">
+                <rect x="2" y="2" width="15" height="15" rx="4" fill="#36786D"/>
+                <rect x="19" y="2" width="15" height="15" rx="4" fill="#D9EAE0"/>
+                <rect x="2" y="19" width="15" height="15" rx="4" fill="#E5ECF5"/>
+                <rect x="19" y="19" width="15" height="15" rx="4" fill="#C96F53"/>
+              </svg>
+              <div>
+                <div class="race-title" data-i18n="fid_card_title">Action Fidelity &amp; LIBERO Closed-Loop Success Rate</div>
+                <div class="race-sub" data-i18n="fid_card_sub"><div class="stage-sub-line"><strong>Action Fidelity:</strong> 40 held-out LIBERO cases (10/suite, fixed noise) vs PyTorch BF16 eager; both FP8 backends share the same 32-frame calibration set.</div><div class="stage-sub-line"><strong>Closed-Loop:</strong> OpenPI official LIBERO protocol (replan_steps=5, seed=7); 2 independent runs (R1 / R2) per config; BF16 from OpenPI official report.</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="f4-split-dual">
+            <div class="f4-panel" id="fid-cos-panel"></div>
+            <div class="f4-panel" id="fid-tbl-panel"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: 3-STEP QUICK START, UV ENVS, ROADMAP & CITATION -->
+    <section id="quickstart">
+      <div class="sec-head" style="margin-bottom:18px;">
+        <div>
+          <div class="sec-eyebrow" data-i18n="sec5_eyebrow">05 · Quick Start &amp; Roadmap</div>
+          <h2 class="sec-title" data-i18n="qs_title">Run ThorInfer in Three Steps (~5 Min)</h2>
+        </div>
+      </div>
+
+      <div class="u-board">
+        <div class="fid-body">
+          <div class="rollout-top">
+            <div class="race-brand">
+              <svg width="26" height="26" viewBox="0 0 36 36" fill="none" aria-hidden="true" style="flex-shrink:0;">
+                <rect x="2" y="2" width="15" height="15" rx="4" fill="#36786D"/>
+                <rect x="19" y="2" width="15" height="15" rx="4" fill="#D9EAE0"/>
+                <rect x="2" y="19" width="15" height="15" rx="4" fill="#E5ECF5"/>
+                <rect x="19" y="19" width="15" height="15" rx="4" fill="#C96F53"/>
+              </svg>
+              <div>
+                <div class="race-title" data-i18n="qs_card_title">Quick-Start Path (--pack fast)</div>
+                <div class="race-sub" data-i18n="qs_card_sub">Requires only envs/optimized + 3.42 GiB prepacked FP8 weights on Jetson AGX Thor.</div>
+              </div>
+            </div>
+            <div class="qs-head-links">
+              <a class="qs-link-pill" href="https://github.com/VeryHappyBeaver/ThorInfer/blob/master/docs/quick_start.md" target="_blank" rel="noopener" data-i18n="qs_full_docs">Full Docs ↗</a>
+              <a class="qs-link-pill" href="https://huggingface.co/VeryHappyBeaver/ThorInfer-pi05-libero" target="_blank" rel="noopener">Hugging Face ↗</a>
+            </div>
+          </div>
+
+          <div class="step-3grid" id="qs-step-grid"></div>
+          <div class="qs-link-note" id="qs-link-note"></div>
+        </div>
+      </div>
+
+      <div class="env-rm-split">
+        <div class="qs-sub-card" id="qs-env-card"></div>
+        <div class="qs-sub-card" id="qs-rm-card"></div>
+      </div>
+
+      <div class="bib-card">
+        <div class="bib-card-head">
+          <span class="qs-sub-eyebrow" data-i18n="cite_hdr">Citation · BibTeX</span>
+          <a href="https://github.com/VeryHappyBeaver/ThorInfer/blob/master/LICENSE" target="_blank" rel="noopener" style="font-size:11.5px; color:var(--muted);" data-i18n="cite_lic">Apache-2.0 License</a>
+        </div>
+        <div class="code-box">
+          <button class="copy-btn" data-copy="code-bib">Copy</button>
+          <pre id="code-bib"><code>@software{thorinfer2026,
+  title  = {ThorInfer: Real-Time FP8 pi0.5 VLA Inference on NVIDIA Jetson AGX Thor (SM110)},
+  author = {JL Zhan},
+  year   = {2026},
+  url    = {https://github.com/VeryHappyBeaver/ThorInfer}
+}</code></pre>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="container footer-row">
+      <span data-i18n="footer_brand"><strong>ThorInfer</strong> · NVIDIA Jetson AGX Thor (SM110) · Real-Time π0.5 VLA Inference</span>
+      <span><a href="https://github.com/VeryHappyBeaver/ThorInfer" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/VeryHappyBeaver/ThorInfer/blob/master/docs/quick_start.md" target="_blank" rel="noopener" data-i18n="footer_docs">Quick Start Docs</a> · <a href="https://github.com/VeryHappyBeaver/ThorInfer/blob/master/LICENSE" target="_blank" rel="noopener">Apache-2.0</a> · <a href="./benchmarks.json">benchmarks.json</a></span>
+    </div>
+  </footer>
+
+  <script>
+    const FALLBACK_DATA = {
+      latency: {
+        backends: [
+          {
+            id: "baseline_eager", label_en: "PyTorch BF16 (eager)", category: "baseline",
+            maxn_e2e_ms: 240.044, maxn_model_ms: 236.438,
+            maxn_e2e_stats: { p50: 240.114, p95: 242.738, std: 1.979 }
+          },
+          {
+            id: "baseline_compile", label_en: "PyTorch BF16 (torch.compile)", category: "baseline",
+            maxn_e2e_ms: 128.298, maxn_model_ms: 124.313,
+            maxn_e2e_stats: { p50: 128.062, p95: 129.641, std: 0.668 }
+          },
+          {
+            id: "nvidia_trt_fp8", label_en: "NVIDIA TensorRT FP8", category: "nvidia",
+            maxn_e2e_ms: 52.130, maxn_model_ms: 51.300,
+            maxn_e2e_stats: { p50: 52.103, p95: 52.677, std: 0.335 }
+          },
+          {
+            id: "nvidia_trt_fp8_nvfp4_ref", label_en: "NVIDIA TRT FP8+NVFP4 (reported)", category: "nvidia_ref",
+            maxn_e2e_ms: 48.84, maxn_model_ms: 48.08
+          },
+          {
+            id: "ours_fp8_3cam", label_en: "ThorInfer FP8 (3-Image)", category: "ours_fp8_3cam",
+            maxn_e2e_ms: 32.158, maxn_model_ms: 31.650,
+            maxn_e2e_stats: { p50: 32.054, p95: 32.716, std: 0.533 }
+          },
+          {
+            id: "ours_fp8_2cam", label_en: "ThorInfer FP8 (2-Image)", category: "ours_fp8_2cam",
+            maxn_e2e_ms: 27.793, maxn_model_ms: 27.158,
+            maxn_e2e_stats: { p50: 27.638, p95: 29.600, std: 0.666 }
+          }
+        ]
+      },
+      ipc_loopback_maxn: { ws_overhead_ms: { mean: 0.576, p50: 0.564, p95: 0.871, std: 0.130 } },
+      action_fidelity: {
+        two_cam_pytorch_ref: { mean_cosine: 0.999998, min_cosine: 0.999989, mean_max_abs: 0.002709, worst_max_abs: 0.006994 },
+        suites: [
+          { key: "libero_spatial", label_en: "Spatial" },
+          { key: "libero_object", label_en: "Object" },
+          { key: "libero_goal", label_en: "Goal" },
+          { key: "libero_10", label_en: "LIBERO-10" }
+        ],
+        backends: [
+          {
+            id: "nvidia_trt_fp8", mean_cosine: 0.999715, min_cosine: 0.999372, mean_max_abs: 0.038936, worst_max_abs: 0.052991,
+            suites: { libero_spatial: 0.999754, libero_object: 0.999681, libero_goal: 0.999712, libero_10: 0.999712 }
+          },
+          {
+            id: "ours_fp8_3cam", mean_cosine: 0.999958, min_cosine: 0.999791, mean_max_abs: 0.014803, worst_max_abs: 0.033303,
+            suites: { libero_spatial: 0.999971, libero_object: 0.999969, libero_goal: 0.999950, libero_10: 0.999940 }
+          },
+          {
+            id: "ours_fp8_2cam", mean_cosine: 0.999957, min_cosine: 0.999793, mean_max_abs: 0.014458, worst_max_abs: 0.033381,
+            suites: { libero_spatial: 0.999967, libero_object: 0.999969, libero_goal: 0.999944, libero_10: 0.999946 }
+          }
+        ]
+      },
+      stage_profiling_maxn: {
+        stages: [
+          {
+            id: "encode", short_label: "Encode", subtitle: "SigLIP Vision Encoder · 27 Layers · 3×224 / 2×224",
+            reference_bf16_ms: 24.596, reference_bf16_2cam_ms: 16.402, ours_fp8_3cam_ms: 3.048, ours_fp8_2cam_ms: 2.530, graph_kernels: 193, nsys_total_ms: 2.886, nsys_total_2cam_ms: 2.585,
+            kernel_breakdown_ms: [
+              { group: "FFN (FC1+FC2)", ms: 1.335 }, { group: "QKV + O Proj", ms: 0.849 },
+              { group: "Attention", ms: 0.389 }, { group: "Norm + Quant", ms: 0.274 }, { group: "Patch / Other", ms: 0.039 }
+            ],
+            kernel_breakdown_2cam_ms: [
+              { group: "FFN (FC1+FC2)", ms: 1.268 }, { group: "QKV + O Proj", ms: 0.793 },
+              { group: "Attention", ms: 0.294 }, { group: "Norm + Quant", ms: 0.202 }, { group: "Patch / Other", ms: 0.028 }
+            ]
+          },
+          {
+            id: "prefill", short_label: "Prefill", subtitle: "PaliGemma VLM · 18 Layers · 968 / 712 Tokens",
+            reference_bf16_ms: 71.555, reference_bf16_2cam_ms: 48.502, ours_fp8_3cam_ms: 14.561, ours_fp8_2cam_ms: 10.656, graph_kernels: 224, nsys_total_ms: 15.129, nsys_total_2cam_ms: 10.637,
+            kernel_breakdown_ms: [
+              { group: "FFN (FC1+FC2)", ms: 11.823 }, { group: "QKV + O Proj", ms: 1.436 },
+              { group: "Attention", ms: 0.962 }, { group: "Norm + Quant", ms: 0.647 }, { group: "RoPE / Other", ms: 0.261 }
+            ],
+            kernel_breakdown_2cam_ms: [
+              { group: "FFN (FC1+FC2)", ms: 8.487 }, { group: "QKV + O Proj", ms: 1.049 },
+              { group: "Attention", ms: 0.503 }, { group: "Norm + Quant", ms: 0.425 }, { group: "RoPE / Other", ms: 0.173 }
+            ]
+          },
+          {
+            id: "denoise", short_label: "Denoise", subtitle: "Action Expert · 18 Layers × 10 Euler Steps",
+            reference_bf16_ms: 118.328, reference_bf16_2cam_ms: 118.600, ours_fp8_3cam_ms: 13.903, ours_fp8_2cam_ms: 13.859, graph_kernels: 1470, nsys_total_ms: 15.797, nsys_total_2cam_ms: 15.633,
+            kernel_breakdown_ms: [
+              { group: "FFN (FC1+FC2)", ms: 9.480 }, { group: "QKV + O Proj", ms: 4.098 },
+              { group: "Attention", ms: 1.554 }, { group: "Norm + Quant", ms: 0.591 }, { group: "Action / Euler", ms: 0.074 }
+            ],
+            kernel_breakdown_2cam_ms: [
+              { group: "FFN (FC1+FC2)", ms: 9.461 }, { group: "QKV + O Proj", ms: 4.103 },
+              { group: "Attention", ms: 1.401 }, { group: "Norm + Quant", ms: 0.593 }, { group: "Action / Euler", ms: 0.075 }
+            ]
+          }
+        ]
+      },
+      libero_success: {
+        protocol: { suites_count: 4, tasks_per_suite: 10, trials_per_task: 50, runs_per_config: 2, seed: 7, action_horizon: 10, replan_steps: 5, settle_steps: 10 },
+        suites: ["libero_spatial", "libero_object", "libero_goal", "libero_10"],
+        backends: [
+          {
+            id: "openpi_official", label_en: "OpenPI Official (BF16)", average: 96.85,
+            suites: { libero_spatial: 98.8, libero_object: 98.2, libero_goal: 98.0, libero_10: 92.4 }
+          },
+          {
+            id: "ours_fp8_3cam", label_en: "ThorInfer FP8 (3-Image)", average: 96.43,
+            runs: {
+              r1: { suites: { libero_spatial: 98.2, libero_object: 97.8, libero_goal: 98.0, libero_10: 89.8 }, average: 95.95, elapsed_s: 16808.8 },
+              r2: { suites: { libero_spatial: 99.4, libero_object: 98.2, libero_goal: 98.4, libero_10: 91.6 }, average: 96.90, elapsed_s: 16767.9 }
+            },
+            suites: { libero_spatial: 98.80, libero_object: 98.00, libero_goal: 98.20, libero_10: 90.70 }
+          },
+          {
+            id: "ours_fp8_2cam", label_en: "ThorInfer FP8 (2-Image)", average: 96.08,
+            runs: {
+              r1: { suites: { libero_spatial: 97.8, libero_object: 98.4, libero_goal: 97.8, libero_10: 88.6 }, average: 95.65, elapsed_s: 16558.7 },
+              r2: { suites: { libero_spatial: 98.6, libero_object: 99.0, libero_goal: 97.2, libero_10: 91.2 }, average: 96.50, elapsed_s: 16416.0 }
+            },
+            suites: { libero_spatial: 98.20, libero_object: 98.70, libero_goal: 97.50, libero_10: 89.90 }
+          }
+        ]
+      }
+    };
+
+    const I18N = {
+      en: {
+        nav_rollouts: "Rollouts", nav_benchmarks: "Benchmarks", nav_fidelity: "Fidelity & LIBERO", nav_arch: "SM110 Kernels", nav_qs: "Quick Start",
+        hero_badge: "NVIDIA Jetson AGX Thor · Blackwell SM110 · Open-Source VLA Inference",
+        hero_sub: 'Hardware-native Blackwell SM110 FP8 runtime for π0.5 Vision-Language-Action control',
+        cta_qs: "Quick Start ↓", cta_hf: "Hugging Face Weights ↗", cta_gh: "GitHub Repository ↗",
+        sec1_eyebrow: "01 · Closed-Loop Visual Showcase",
+        roll_title: "Inference Pacing Simulation & Verified LIBERO Rollouts",
+        race_hdr_title: "ThorInfer · 30 Hz & 20 Hz Continuous Replanning Simulation (MAXN)",
+        race_hdr_sub: "Reference rollout: libero_spatial/task_00 (replan=1, 80 steps to success, 3rd-person + wrist)",
+        lib_roll_title: "LIBERO 4-Suite Closed-Loop Rollouts",
+        lib_roll_sub: "OpenPI official protocol (replan_steps=5, 4 suites × 10 tasks × 50 states, seed=7); 2 independent runs averaged per input.",
+        cam_3rd: "3rd-Person", cam_wrist: "Wrist Cam",
+        sec2_eyebrow: "02 · End-to-End Latency (MAXN)",
+        lat_title: "Sustained &gt;30 Hz Policy Inference across 2- and 3-Image Inputs",
+        lat_card_title: "Multi-Backend Latency &amp; Inference Rate (MAXN)",
+        lat_card_sub: "Jetson AGX Thor (MAXN), pi05_libero (10-step denoise, action_horizon=10, 200-iter mean); Rate = 1000 / latency.",
+        sec3_eyebrow: "03 · Blackwell SM110 Kernel Optimization &amp; Profiling",
+        arch_title: "Native tcgen05 FP8 + Dual-Stream &amp; Cross-Op L2/PDL",
+        ak1_eye: "NATIVE TCGEN05 FP8 · FULL STACK", ak1_val: "0 Reg Spills", ak1_lbl: "Full-Stack Native · Zero cuBLAS/cuDNN", ak1_sub: "CuTe DSL + Gluon · Fused Act/RoPE/Quant",
+        ak2_eye: "20-SM TOPOLOGY · DUAL-STREAM", ak2_val: "20/20 SM Active", ak2_lbl: "16+4 SM Dual-Cluster · Fits 6+6+8 GPC", ak2_sub: "2-CTA W-Multicast · L2 Evict &amp; Discard",
+        ak3_eye: "DENOISE · CROSS-OP L2 + PDL", ak3_val: "−11.9% Synergy", ak3_lbl: "10-Step CUDA Graph · 15.77 → 13.90 ms", ak3_sub: "L2 −5.4% · PDL −4.9% · FC1 −25.1%",
+        stage_card_title: "Stage Latency &amp; Kernel Time Breakdown (MAXN)",
+        stage_card_sub: '<div class="stage-sub-line"><strong>Stage Latency:</strong> Per-stage standalone benchmarks on Jetson AGX Thor (MAXN, GPC 1.575 / EMC 4.266 GHz) with CUDA Graph, PDL &amp; L2 prefetch.</div><div class="stage-sub-line"><strong>Kernel Share:</strong> Same setup via NSYS (30-call median, CUDA Graph on, PDL &amp; L2 prefetch off; Prefill dual-stream uses concurrent span [min(start), max(end)]).</div>',
+        sec4_eyebrow: "04 · Numerical Fidelity & LIBERO Closed-Loop",
+        fid_title: "Action Cosine 0.99995+ &amp; BF16-Level LIBERO Success",
+        fid_card_title: "Action Fidelity &amp; LIBERO Closed-Loop Success Rate",
+        fid_card_sub: '<div class="stage-sub-line"><strong>Action Fidelity:</strong> 40 held-out LIBERO cases (10/suite, fixed noise) vs PyTorch BF16 eager; both FP8 backends share the same 32-frame calibration set.</div><div class="stage-sub-line"><strong>Closed-Loop:</strong> OpenPI official LIBERO protocol (replan_steps=5, seed=7); 2 independent runs (R1 / R2) per config; BF16 from OpenPI official report.</div>',
+        sec5_eyebrow: "05 · Quick Start & Roadmap",
+        qs_title: "Run ThorInfer in Three Steps (~5 Min)",
+        qs_card_title: "Quick-Start Path (--pack fast)",
+        qs_card_sub: "Requires only envs/optimized + 3.42 GiB prepacked FP8 weights on Jetson AGX Thor.",
+        qs_full_docs: "Full Docs ↗",
+        cite_hdr: "Citation · BibTeX", cite_lic: "Apache-2.0 License",
+        footer_brand: "<strong>ThorInfer</strong> · NVIDIA Jetson AGX Thor (SM110) · Real-Time π0.5 VLA Inference",
+        footer_docs: "Quick Start Docs"
+      },
+      zh: {
+        nav_rollouts: "实测演示", nav_benchmarks: "延迟与频率", nav_fidelity: "精度与闭环", nav_arch: "SM110 算子", nav_qs: "快速开始",
+        hero_badge: "NVIDIA Jetson AGX Thor · Blackwell SM110 · 开源 VLA 实时推理",
+        hero_sub: '面向 NVIDIA Blackwell SM110 深度定制的 π0.5 原生 FP8 推理实现',
+        cta_qs: "快速开始 ↓", cta_hf: "Hugging Face 权重 ↗", cta_gh: "GitHub 仓库 ↗",
+        sec1_eyebrow: "01 · 闭环视觉实测",
+        roll_title: "推理速度模拟对比 & LIBERO 闭环实录",
+        race_hdr_title: "ThorInfer · MAXN 下 30 Hz 与 20 Hz 连续重规划模拟对比",
+        race_hdr_sub: "参考轨迹：libero_spatial/task_00（replan=1，80 步完成任务，第三视角 + 腕部相机）",
+        lib_roll_title: "LIBERO 四套件闭环实录",
+        lib_roll_sub: "OpenPI 官方协议（replan_steps=5，4 套件 × 10 任务 × 50 初始状态，seed=7），双/三路图像各独立测 2 轮取均值",
+        cam_3rd: "第三视角", cam_wrist: "腕部相机",
+        sec2_eyebrow: "02 · 端到端推理延迟（MAXN）",
+        lat_title: "全配置稳定运行于 30 Hz 以上，较 TensorRT FP8 最高提速 1.88×",
+        lat_card_title: "多后端延迟与推理频率对照（MAXN）",
+        lat_card_sub: "Jetson AGX Thor 出厂 MAXN，pi05_libero（10 步去噪，action_horizon=10，200 次均值），推理频率 = 1000 / 延迟",
+        sec3_eyebrow: "03 · Blackwell SM110 算子优化与性能剖析",
+        arch_title: "原生 tcgen05 FP8 + 异构双流与跨算子 L2/PDL 优化",
+        ak1_eye: "原生 TCGEN05 FP8 · 全链路", ak1_val: "0 寄存器溢出", ak1_lbl: "全链路原生构建 · 零 cuBLAS/cuDNN 回退", ak1_sub: "CuTe DSL + Gluon · 融合激活/RoPE/量化",
+        ak2_eye: "20-SM 拓扑 · 异构双流并发", ak2_val: "20/20 SM 满载", ak2_lbl: "16+4 SM 异构双簇 · 适配 6+6+8 GPC", ak2_sub: "2-CTA W-Multicast · L2 Evict &amp; Discard",
+        ak3_eye: "DENOISE · 跨算子 L2 + PDL", ak3_val: "−11.9% 协同降延", ak3_lbl: "10 步单次 Graph 发射 · 15.77 → 13.90 ms", ak3_sub: "L2 预取 −5.4% · PDL −4.9% · FC1 −25.1%",
+        stage_card_title: "各阶段独立耗时与算子占比剖析（MAXN）",
+        stage_card_sub: '<div class="stage-sub-line"><strong>各阶段独立耗时：</strong>Encode / Prefill / Denoise 各自独立实测（Jetson AGX Thor 出厂 MAXN，GPC 1.575 GHz / EMC 4.266 GHz），开启 CUDA Graph + PDL + L2 预取。</div><div class="stage-sub-line"><strong>算子占比：</strong>同环境 NSYS 30 次稳态中位数，开启 CUDA Graph，关闭 PDL 和 L2 预取以拆分各算子耗时；Prefill 异构双流按并发时间窗 [min(start), max(end)] 统计。</div>',
+        sec4_eyebrow: "04 · 动作保真度与 LIBERO 闭环验证",
+        fid_title: "动作余弦超 0.99995，LIBERO 四套件闭环成功率与 BF16 基线持平",
+        fid_card_title: "动作保真度与 LIBERO 闭环成功率对照",
+        fid_card_sub: '<div class="stage-sub-line"><strong>动作保真度：</strong>40 组 LIBERO 留出观测（每套件 10 组，固定噪声种子）与 PyTorch BF16 逐帧对比；两 FP8 后端共用同源 32 帧校准集。</div><div class="stage-sub-line"><strong>闭环成功率：</strong>遵循 OpenPI 官方协议（replan_steps=5，seed=7），双/三路图像各独立评测 2 轮（R1 / R2），BF16 为官方报告值。</div>',
+        sec5_eyebrow: "05 · 快速开始与版本规划",
+        qs_title: "三步上手 ThorInfer，5 分钟完成验证",
+        qs_card_title: "快速体验路径（--pack fast）",
+        qs_card_sub: "仅需 envs/optimized 单环境与 3.42 GiB 预打包 FP8 权重，在 Jetson AGX Thor 上即装即测。",
+        qs_full_docs: "完整文档 ↗",
+        cite_hdr: "引用 · BibTeX", cite_lic: "Apache-2.0 开源协议",
+        footer_brand: "<strong>ThorInfer</strong> · NVIDIA Jetson AGX Thor (SM110) · 实时 π0.5 VLA 推理实现",
+        footer_docs: "快速开始文档"
+      }
+    };
+
+    let DATA = FALLBACK_DATA;
+    const state = { lang: "en", power: "maxn", metric: "e2e", stage: "encode", diag: "encode", qsTab: "fast", playing: true };
+
+    const COLOR_MAP = {
+      baseline: ["#D7DDD5", "#1D2825"],
+      baseline_compile: ["#B4C3B9", "#1D2825"],
+      nvidia: ["#7E95B8", "#FFFFFF"],
+      nvidia_ref: ["#B7C6DC", "#2B3E59"],
+      ours_fp8_3cam: ["#36786D", "#FFFFFF"],
+      ours_fp8_2cam: ["#C96F53", "#FFFFFF"]
+    };
+    const GROUP_COLORS = {
+      "FFN (FC1+FC2)": "#3D9A9B",
+      "Attention (QKV+Attn+O)": "#E9B44C",
+      "Norm": "#E08882",
+      "Others": "#D3D9D7"
+    };
+    const STAGE_PAL = {
+      bf16_3c: "#B5C0BA", bf16_3c_txt: "#5C6863",
+      bf16_2c: "#D5DDD9", bf16_2c_txt: "#7A8681",
+      fp8_3c: "#3D9A9B",  fp8_3c_txt: "#1E696A",
+      fp8_2c: "#E9B44C",  fp8_2c_txt: "#A67617"
+    };
+    function mapKernelGroup(raw) {
+      if (raw === "FFN (FC1+FC2)") return "FFN (FC1+FC2)";
+      if (raw === "QKV + O Proj" || raw === "Attention") return "Attention (QKV+Attn+O)";
+      if (raw === "Norm + Quant") return "Norm";
+      return "Others";
+    }
+
+    const LAT_STYLE = {
+      baseline_eager:           { lblEn: "PyTorch BF16 (eager)",   lblZh: "PyTorch BF16 (eager)",   col: "#B5C0BA", cls: "",        chip: "" },
+      baseline_compile:         { lblEn: "PyTorch (compile)",      lblZh: "PyTorch (compile)",      col: "#CFD7D3", cls: "",        chip: "" },
+      nvidia_trt_fp8:           { lblEn: "NVIDIA TRT FP8",         lblZh: "NVIDIA TRT FP8",         col: "#E08882", cls: "trt",     chip: "c-coral" },
+      nvidia_trt_fp8_nvfp4_ref: { lblEn: "TRT FP8+NVFP4*",         lblZh: "TRT FP8+NVFP4*",         col: "#E8B1AD", cls: "trt",     chip: "c-coral", dashed: true },
+      ours_fp8_3cam:            { lblEn: "ThorInfer FP8 (3-Image)", lblZh: "ThorInfer FP8（三路图像）", col: "#3D9A9B", cls: "hero-3c", chip: "c-teal" },
+      ours_fp8_2cam:            { lblEn: "ThorInfer FP8 (2-Image)", lblZh: "ThorInfer FP8（双路图像）", col: "#E9B44C", cls: "hero-2c", chip: "c-gold" }
+    };
+
+    function renderHero() {
+      const isZh = state.lang === "zh";
+      const byId = Object.fromEntries(DATA.latency.backends.map(b => [b.id, b]));
+      const o2Maxn = byId.ours_fp8_2cam.maxn_e2e_ms;
+      const o3Maxn = byId.ours_fp8_3cam.maxn_e2e_ms;
+      const trtMaxn = byId.nvidia_trt_fp8.maxn_e2e_ms;
+      const trtRef  = byId.nvidia_trt_fp8_nvfp4_ref?.maxn_e2e_ms ?? 48.84;
+
+      const hz2Maxn = (1000 / o2Maxn).toFixed(1);
+      const hz3Maxn = (1000 / o3Maxn).toFixed(1);
+      const spMaxn  = (trtMaxn / o2Maxn).toFixed(2);
+      const sp3Maxn = (trtMaxn / o3Maxn).toFixed(2);
+      const spRef2  = (trtRef / o2Maxn).toFixed(2);
+
+      const lib = DATA.libero_success || FALLBACK_DATA.libero_success;
+      const libBf = lib.backends.find(b => b.id === "openpi_official");
+      const lib3  = lib.backends.find(b => b.id === "ours_fp8_3cam");
+      const lib2  = lib.backends.find(b => b.id === "ours_fp8_2cam");
+
+      const fidTrt = DATA.action_fidelity.backends.find(b => b.id === "nvidia_trt_fp8");
+      const fid3   = DATA.action_fidelity.backends.find(b => b.id === "ours_fp8_3cam");
+      const fid2   = DATA.action_fidelity.backends.find(b => b.id === "ours_fp8_2cam") || fid3;
+
+      document.getElementById("hero-title").innerHTML = isZh
+        ? `在 Jetson Thor 上以 <span style="white-space:nowrap;">${hz2Maxn}&nbsp;Hz</span> 实时运行 <span class="pi-up">π0.5</span>`
+        : `Real-time <span class="pi-up">π0.5</span> inference at <span style="white-space:nowrap;">${hz2Maxn}&nbsp;Hz</span> on Jetson Thor`;
+
+      document.getElementById("kpi-1-val").textContent = `${o2Maxn.toFixed(1)} ms`;
+      document.getElementById("kpi-1-lbl").textContent = isZh ? `MAXN ${hz2Maxn} Hz（双路图像）` : `MAXN ${hz2Maxn} Hz (2-Image)`;
+      document.getElementById("kpi-1-sub").textContent = isZh
+        ? `三路图像 ${o3Maxn.toFixed(1)} ms · ${hz3Maxn} Hz`
+        : `3-Image ${o3Maxn.toFixed(1)} ms · ${hz3Maxn} Hz`;
+
+      document.getElementById("kpi-2-val").textContent = `${spMaxn}×`;
+      document.getElementById("kpi-2-lbl").textContent = isZh ? "较 NVIDIA TRT FP8（双路图像）" : "vs NVIDIA TRT FP8 (2-Image)";
+      document.getElementById("kpi-2-sub").textContent = isZh
+        ? `三路图像 ${sp3Maxn}× · 较 FP8+NVFP4 ${spRef2}×`
+        : `3-Image ${sp3Maxn}× · ${spRef2}× vs FP8+NVFP4`;
+
+      document.getElementById("kpi-3-val").textContent = `${lib2.average.toFixed(2)}%`;
+      document.getElementById("kpi-3-lbl").textContent = isZh ? "LIBERO 闭环成功率（双路图像）" : "LIBERO Closed-Loop (2-Image)";
+      document.getElementById("kpi-3-sub").textContent = isZh
+        ? `三路图像 ${lib3.average.toFixed(2)}% · BF16 ${libBf.average.toFixed(2)}%`
+        : `3-Image ${lib3.average.toFixed(2)}% · BF16 ${libBf.average.toFixed(2)}%`;
+
+      document.getElementById("kpi-4-val").textContent = fid2.mean_cosine.toFixed(6);
+      document.getElementById("kpi-4-lbl").textContent = isZh ? "40 组动作余弦（双路图像）" : "40-Case Action Cosine (2-Image)";
+      document.getElementById("kpi-4-sub").textContent = isZh
+        ? `三路图像 ${fid3.mean_cosine.toFixed(6)} · TRT ${fidTrt.mean_cosine.toFixed(6)}`
+        : `3-Image ${fid3.mean_cosine.toFixed(6)} · TRT ${fidTrt.mean_cosine.toFixed(6)}`;
+
+      document.getElementById("kpi-footnote").innerHTML = isZh
+        ? `<div class="kpi-note-line"><strong>评测口径：</strong>Jetson AGX Thor (MAXN)，π0.5 LIBERO，10 步 Euler 去噪，action_horizon=10。</div>
+           <div class="kpi-note-line"><strong>输入规格：</strong>三路图像输入（968 tokens，含 LIBERO 零填充占位计算，与 NVIDIA TRT 对齐）；双路图像输入（712 tokens，跳过零填充占位）。</div>`
+        : `<div class="kpi-note-line"><strong>Bench Scope:</strong> Jetson AGX Thor (MAXN), π0.5 LIBERO, 10-step Euler denoise, action_horizon=10.</div>
+           <div class="kpi-note-line"><strong>Input Spec:</strong> 3-Image (968 tokens, computes LIBERO’s zero-padded slot to match NVIDIA TRT); 2-Image (712 tokens, skips zero-padded slot).</div>`;
+    }
+
+    function renderRolloutMeta() {
+      const isZh = state.lang === "zh";
+      const lib = DATA.libero_success || FALLBACK_DATA.libero_success;
+      const lib3  = lib.backends.find(b => b.id === "ours_fp8_3cam");
+      const lib2  = lib.backends.find(b => b.id === "ours_fp8_2cam");
+      const s3 = lib3.suites, s2 = lib2.suites;
+      const p2 = isZh ? "双路图像" : "2-Image";
+      const p3 = isZh ? "三路图像" : "3-Image";
+
+      document.getElementById("pill-spatial").textContent = "LIBERO-SPATIAL";
+      document.getElementById("meta-spatial").textContent = `${p2} ${s2.libero_spatial.toFixed(1)}% · ${p3} ${s3.libero_spatial.toFixed(1)}%`;
+
+      document.getElementById("pill-object").textContent = "LIBERO-OBJECT";
+      document.getElementById("meta-object").textContent = `${p2} ${s2.libero_object.toFixed(1)}% · ${p3} ${s3.libero_object.toFixed(1)}%`;
+
+      document.getElementById("pill-goal").textContent = "LIBERO-GOAL";
+      document.getElementById("meta-goal").textContent = `${p2} ${s2.libero_goal.toFixed(1)}% · ${p3} ${s3.libero_goal.toFixed(1)}%`;
+
+      document.getElementById("pill-10").textContent = "LIBERO-10";
+      document.getElementById("meta-10").textContent = `${p2} ${s2.libero_10.toFixed(1)}% · ${p3} ${s3.libero_10.toFixed(1)}%`;
+    }
+
+    function renderLatency() {
+      const isZh = state.lang === "zh";
+      const isModel = state.metric === "model";
+      const key = isModel ? "maxn_model_ms" : "maxn_e2e_ms";
+      const metLbl = isModel ? (isZh ? "纯模型" : "MODEL") : (isZh ? "端到端" : "POLICY E2E");
+      const items = DATA.latency.backends.filter(b => b[key] !== null && b[key] !== undefined);
+      const maxMs = Math.max(...items.map(b => b[key]));
+      const byId = Object.fromEntries(DATA.latency.backends.map(b => [b.id, b]));
+      const trtE2e = byId.nvidia_trt_fp8.maxn_e2e_ms;
+
+      document.getElementById("lat-panel-hdr").textContent = isZh
+        ? `${metLbl}推理延迟（MS）`
+        : `${metLbl} LATENCY (MS)`;
+
+      document.getElementById("lat-bars").innerHTML = items.map(b => {
+        const val = b[key];
+        const pct = Math.max(7, (val / maxMs) * 100);
+        const st = LAT_STYLE[b.id] || { lblEn: b.label_en, lblZh: b.label_zh || b.label_en, col: "#B5C0BA", cls: "", chip: "" };
+        const lbl = isZh ? (st.lblZh || st.lblEn) : st.lblEn;
+        const chipTxt = `${(1000 / val).toFixed(1)} Hz`;
+        const valCol = b.id === "ours_fp8_3cam" ? "#1B4E4F"
+          : (b.id === "ours_fp8_2cam" ? "#7A5816"
+          : (st.cls === "trt" ? "#8F3E38" : "#5C6863"));
+        return `
+          <div class="p4-row">
+            <span class="p4-lbl ${st.cls}">${lbl}</span>
+            <div class="p4-track">
+              <div class="p4-fill ${st.dashed ? 'dashed' : ''}" style="width:${pct.toFixed(1)}%; background:${st.col};"></div>
+            </div>
+            <div class="p4-val" style="color:${valCol};">
+              <span>${val.toFixed(1)} ms</span>
+              <span class="mini-chip ${st.chip}">${chipTxt}</span>
+            </div>
+          </div>`;
+      }).join("");
+
+      const rowsHtml = DATA.latency.backends
+        .filter(b => b.maxn_e2e_ms !== null && b.maxn_e2e_ms !== undefined)
+        .map(b => {
+          const st = LAT_STYLE[b.id] || { lblEn: b.label_en, lblZh: b.label_zh || b.label_en };
+          const lbl = isZh ? (st.lblZh || st.lblEn) : st.lblEn;
+          const trCls = b.id === "ours_fp8_2cam" ? "r2c" : (b.id === "ours_fp8_3cam" ? "r3c" : "");
+          const e2e = b.maxn_e2e_ms, mod = b.maxn_model_ms;
+          const hzStr = e2e ? `${(1000 / e2e).toFixed(1)} Hz` : "—";
+          const spStr = e2e ? `${(trtE2e / e2e).toFixed(2)}×` : "—";
+          return `
+            <tr class="${trCls}">
+              <td>${lbl}</td>
+              <td class="num">${e2e.toFixed(1)} ms</td>
+              <td class="num">${mod ? mod.toFixed(1) + ' ms' : '—'}</td>
+              <td class="num">${hzStr}</td>
+              <td class="num">${spStr}</td>
+            </tr>`;
+        }).join("");
+
+      document.getElementById("lat-tbl-panel").innerHTML = `
+        <table class="lat-mini-tbl">
+          <thead>
+            <tr>
+              <th>${isZh ? "推理后端" : "Backend"}</th>
+              <th class="num">policy_e2e<span class="th-sub">MAXN</span></th>
+              <th class="num">model<span class="th-sub">MAXN</span></th>
+              <th class="num">${isZh ? `推理频率<span class="th-sub">(e2e)</span>` : `Infer Rate<span class="th-sub">(e2e)</span>`}</th>
+              <th class="num">${isZh ? `较 NV FP8 TRT<span class="th-sub">(e2e)</span>` : `vs NV FP8 TRT<span class="th-sub">(e2e)</span>`}</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>`;
+
+      document.getElementById("lat-panel-note").textContent = isZh
+        ? "*TRT FP8+NVFP4 引自 NVIDIA Jetson AI Lab 官方教程（MAXN）。"
+        : "*TRT FP8+NVFP4: NVIDIA Jetson AI Lab official benchmark (MAXN).";
+    }
+
+    function fmtSciSup(e, digits = 2) {
+      const exp = Math.floor(Math.log10(e));
+      const mant = e / Math.pow(10, exp);
+      const supMap = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶" };
+      const sup = String(exp).split("").map(c => supMap[c] || c).join("");
+      return `${mant.toFixed(digits)}×10${sup}`;
+    }
+
+    function renderFidelity() {
+      const isZh = state.lang === "zh";
+      const trt = DATA.action_fidelity.backends.find(b => b.id === "nvidia_trt_fp8");
+      const fp3 = DATA.action_fidelity.backends.find(b => b.id === "ours_fp8_3cam");
+      const fp2 = DATA.action_fidelity.backends.find(b => b.id === "ours_fp8_2cam" && b.mean_cosine) || fp3;
+
+      const lib = DATA.libero_success || FALLBACK_DATA.libero_success;
+      const libBf16 = lib.backends.find(b => b.id === "openpi_official");
+      const lib3 = lib.backends.find(b => b.id === "ours_fp8_3cam");
+      const lib2 = lib.backends.find(b => b.id === "ours_fp8_2cam");
+
+      // Top 2-Card Summary Strip (Mirrors Section 03 Strip; 3-Image & 2-Image Shown Side-by-Side)
+      document.getElementById("fid-top-2grid").innerHTML = `
+        <div class="arch-kpi ak-mint">
+          <div class="arch-kpi-eyebrow">${isZh ? "40 组留出 · 动作余弦相似度（VS PYTORCH BF16）" : "40 HELD-OUT · ACTION COSINE (VS PYTORCH BF16)"}</div>
+          <div class="arch-kpi-val dual-val" style="color:var(--pine-deep);">
+            <span>${fp3.mean_cosine.toFixed(6)}</span><span class="val-sep">/</span><span style="color:#7A5816;">${fp2.mean_cosine.toFixed(6)}</span>
+            <span class="val-tag">${isZh ? "三路 / 双路" : "3-Img / 2-Img"}</span>
+          </div>
+          <div class="arch-kpi-lbl">${isZh
+            ? `两配置平均余弦均超 0.99995 · 对比 NVIDIA TRT ${trt.mean_cosine.toFixed(6)}`
+            : `Both configs 0.99995+ mean cosine · vs NVIDIA TRT ${trt.mean_cosine.toFixed(6)}`}</div>
+          <div class="arch-kpi-sub">${isZh
+            ? `最低余弦 ${fp3.min_cosine.toFixed(6)} / ${fp2.min_cosine.toFixed(6)} · 对比 NVIDIA TRT ${trt.min_cosine.toFixed(6)}`
+            : `Min cosine ${fp3.min_cosine.toFixed(6)} / ${fp2.min_cosine.toFixed(6)} · vs NVIDIA TRT ${trt.min_cosine.toFixed(6)}`}</div>
+        </div>
+        <div class="arch-kpi ak-gold">
+          <div class="arch-kpi-eyebrow">${isZh ? "LIBERO 四套件 · 闭环成功率（双轮均值）" : "LIBERO 4-SUITE · CLOSED-LOOP SUCCESS RATE (2-RUN AVG)"}</div>
+          <div class="arch-kpi-val dual-val" style="color:var(--pine-deep);">
+            <span>${lib3.average.toFixed(2)}%</span><span class="val-sep">/</span><span style="color:#7A5816;">${lib2.average.toFixed(2)}%</span>
+            <span class="val-tag">${isZh ? "三路 / 双路" : "3-Img / 2-Img"}</span>
+          </div>
+          <div class="arch-kpi-lbl">${isZh
+            ? `对齐 OpenPI 官方 BF16 基线 ${libBf16.average.toFixed(2)}%（单轮随机波动范围内）`
+            : `Matches OpenPI official BF16 baseline ${libBf16.average.toFixed(2)}% (within run variance)`}</div>
+          <div class="arch-kpi-sub">${isZh
+            ? `三路 R1 ${lib3.runs.r1.average.toFixed(2)}% / R2 ${lib3.runs.r2.average.toFixed(2)}% · 双路 R1 ${lib2.runs.r1.average.toFixed(2)}% / R2 ${lib2.runs.r2.average.toFixed(2)}%`
+            : `3-Image R1 ${lib3.runs.r1.average.toFixed(2)}% / R2 ${lib3.runs.r2.average.toFixed(2)}% · 2-Image R1 ${lib2.runs.r1.average.toFixed(2)}% / R2 ${lib2.runs.r2.average.toFixed(2)}%`}</div>
+        </div>`;
+
+      const suiteMeta = DATA.action_fidelity.suites;
+
+      // Left Panel: 40-Case Action Fidelity Table (Absolute Cosine Similarity)
+      const cosRowsHtml = suiteMeta.map(s => `
+        <tr>
+          <td class="suite-name">${s.label_en}</td>
+          <td class="num trt-col">${trt.suites[s.key].toFixed(6)}</td>
+          <td class="num avg-3c">${fp3.suites[s.key].toFixed(6)}</td>
+          <td class="num avg-2c">${fp2.suites[s.key].toFixed(6)}</td>
+        </tr>`).join("");
+
+      document.getElementById("fid-cos-panel").innerHTML = `
+        <div class="f4-panel-head">
+          <span class="f4-panel-title">${isZh ? "40 组留出动作保真度（VS PYTORCH BF16）" : "40-CASE ACTION FIDELITY (VS BF16)"}</span>
+          <span class="mini-chip">${isZh ? "余弦相似度" : "Cosine Similarity"}</span>
+        </div>
+        <table class="lib-tbl">
+          <thead>
+            <tr>
+              <th>${isZh ? "套件 / 指标" : "Suite / Metric"}</th>
+              <th class="num">NV FP8 TRT</th>
+              <th class="num" style="color:#1B4E4F;">${isZh ? "ThorInfer 三路" : "3-Image FP8"}</th>
+              <th class="num" style="color:#7A5816;">${isZh ? "ThorInfer 双路" : "2-Image FP8"}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${cosRowsHtml}
+            <tr class="row-avg">
+              <td>${isZh ? "平均余弦" : "Mean Cosine"}</td>
+              <td class="num trt-col">${trt.mean_cosine.toFixed(6)}</td>
+              <td class="num avg-3c">${fp3.mean_cosine.toFixed(6)}</td>
+              <td class="num avg-2c">${fp2.mean_cosine.toFixed(6)}</td>
+            </tr>
+            <tr class="row-min">
+              <td class="suite-name">${isZh ? "最低余弦 (Min)" : "Min Cosine"}</td>
+              <td class="num trt-col">${trt.min_cosine.toFixed(6)}</td>
+              <td class="num avg-3c">${fp3.min_cosine.toFixed(6)}</td>
+              <td class="num avg-2c">${fp2.min_cosine.toFixed(6)}</td>
+            </tr>
+          </tbody>
+        </table>`;
+
+      // Right Panel: Dual-Config LIBERO Closed-Loop Success Rate Table (R1 / R2 / Avg)
+      const rowsHtml = suiteMeta.map(s => {
+        const bVal = libBf16.suites[s.key];
+        const r3_1 = lib3.runs.r1.suites[s.key], r3_2 = lib3.runs.r2.suites[s.key], a3 = lib3.suites[s.key];
+        const r2_1 = lib2.runs.r1.suites[s.key], r2_2 = lib2.runs.r2.suites[s.key], a2 = lib2.suites[s.key];
+        return `
+          <tr>
+            <td class="suite-name">${s.label_en}</td>
+            <td class="num bf16-col">${bVal.toFixed(1)}%</td>
+            <td class="num run-col col-sep">${r3_1.toFixed(1)}</td>
+            <td class="num run-col">${r3_2.toFixed(1)}</td>
+            <td class="num avg-3c">${a3.toFixed(2)}%</td>
+            <td class="num run-col col-sep">${r2_1.toFixed(1)}</td>
+            <td class="num run-col">${r2_2.toFixed(1)}</td>
+            <td class="num avg-2c">${a2.toFixed(2)}%</td>
+          </tr>`;
+      }).join("");
+
+      document.getElementById("fid-tbl-panel").innerHTML = `
+        <div class="f4-panel-head">
+          <span class="f4-panel-title">${isZh ? "LIBERO 四套件闭环成功率（%）" : "LIBERO CLOSED-LOOP SUCCESS RATE (%)"}</span>
+          <span class="mini-chip c-teal">horizon = 10 · replan_steps = 5</span>
+        </div>
+        <table class="lib-tbl">
+          <thead>
+            <tr>
+              <th rowspan="2" style="vertical-align:bottom;">${isZh ? "套件" : "Suite"}</th>
+              <th rowspan="2" class="num" style="vertical-align:bottom;">BF16</th>
+              <th colspan="3" class="grp-3c">${isZh ? "ThorInfer 三路图像 FP8" : "ThorInfer 3-Image FP8"}</th>
+              <th colspan="3" class="grp-2c">${isZh ? "ThorInfer 双路图像 FP8" : "ThorInfer 2-Image FP8"}</th>
+            </tr>
+            <tr>
+              <th class="num sub-h sub-3c col-sep">R1</th>
+              <th class="num sub-h sub-3c">R2</th>
+              <th class="num sub-h sub-3c">Avg</th>
+              <th class="num sub-h sub-2c col-sep">R1</th>
+              <th class="num sub-h sub-2c">R2</th>
+              <th class="num sub-h sub-2c">Avg</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+            <tr class="row-avg">
+              <td>${isZh ? "平均成功率" : "Average"}</td>
+              <td class="num bf16-col">${libBf16.average.toFixed(2)}%</td>
+              <td class="num run-col col-sep">${lib3.runs.r1.average.toFixed(2)}</td>
+              <td class="num run-col">${lib3.runs.r2.average.toFixed(2)}</td>
+              <td class="num avg-3c">${lib3.average.toFixed(2)}%</td>
+              <td class="num run-2c col-sep">${lib2.runs.r1.average.toFixed(2)}</td>
+              <td class="num run-2c">${lib2.runs.r2.average.toFixed(2)}</td>
+              <td class="num avg-2c">${lib2.average.toFixed(2)}%</td>
+            </tr>
+          </tbody>
+        </table>`;
+    }
+
+    function renderQuickstart() {
+      const isZh = state.lang === "zh";
+      const copyLbl = isZh ? "复制" : "Copy";
+
+      const step1Raw = "git clone https://github.com/VeryHappyBeaver/ThorInfer.git && cd ThorInfer\ngit submodule update --init third_party/openpi\nuv sync --locked --project envs/optimized\nuv run --locked --project envs/optimized python scripts/patch_env.py";
+      const step2Raw = "uv run --locked --project envs/optimized python scripts/download_weights.py --pack fast";
+      const step3Raw = "IMAGE_COUNT=3 uv run --locked --project envs/optimized python scripts/eval_cosine.py --backend optimized\nIMAGE_COUNT=3 uv run --locked --project envs/optimized python scripts/infer_latency.py --backend optimized";
+
+      document.getElementById("qs-step-grid").innerHTML = `
+        <div class="step-card step-wide">
+          <div class="step-head-block">
+            <div class="step-top"><span class="step-num">STEP 01</span><span class="mini-chip">envs/optimized</span></div>
+            <div class="step-title">${isZh ? "克隆仓库与同步环境" : "Clone Repo &amp; Sync Environment"}</div>
+            <div class="step-sub">${isZh ? "初始化 third_party/openpi 子模块、安装锁定依赖并应用 SM110 补丁" : "Init third_party/openpi submodule, install locked deps &amp; apply SM110 patch"}</div>
+          </div>
+          <div class="step-code">
+            <button class="copy-btn" data-copy-raw="${encodeURIComponent(step1Raw)}">${copyLbl}</button>
+            <pre><span class="tok-k">git clone</span> https://github.com/VeryHappyBeaver/ThorInfer.git &amp;&amp; cd ThorInfer
+<span class="tok-k">git submodule</span> update <span class="tok-f">--init</span> third_party/openpi
+<span class="tok-k">uv sync</span> <span class="tok-f">--locked</span> <span class="tok-f">--project</span> envs/optimized
+<span class="tok-k">uv run</span> <span class="tok-f">--locked</span> <span class="tok-f">--project</span> envs/optimized python scripts/patch_env.py</pre>
+          </div>
+        </div>
+        <div class="step-card">
+          <div class="step-head-block">
+            <div class="step-top"><span class="step-num">STEP 02</span><span class="mini-chip c-gold">3.42 GiB</span></div>
+            <div class="step-title">${isZh ? "拉取预打包权重" : "Fetch FP8 Weights"}</div>
+            <div class="step-sub">${isZh ? "Hugging Face 下载，自动 SHA-256 校验" : "Auto SHA-256 verified from HF"}</div>
+          </div>
+          <div class="step-code">
+            <button class="copy-btn" data-copy-raw="${encodeURIComponent(step2Raw)}">${copyLbl}</button>
+            <pre><span class="tok-c"># Prepacked FP8 + tokenizer</span>
+<span class="tok-k">uv run</span> <span class="tok-f">--locked</span> <span class="tok-f">--project</span> envs/optimized \\
+  python scripts/download_weights.py <span class="tok-f">--pack</span> fast
+<span class="tok-c"># Mirror: HF_ENDPOINT=https://hf-mirror.com</span></pre>
+          </div>
+        </div>
+        <div class="step-card">
+          <div class="step-head-block">
+            <div class="step-top"><span class="step-num">STEP 03</span><span class="mini-chip c-teal">MAXN · 2/3-Img</span></div>
+            <div class="step-title">${isZh ? "验证精度与延迟" : "Verify Accuracy &amp; Speed"}</div>
+            <div class="step-sub">${isZh ? "40 组余弦校验与 MAXN 端到端测速" : "40-case cosine &amp; MAXN e2e latency"}</div>
+          </div>
+          <div class="step-code">
+            <button class="copy-btn" data-copy-raw="${encodeURIComponent(step3Raw)}">${copyLbl}</button>
+            <pre><span class="tok-c"># 40-case cosine &amp; MAXN latency</span>
+IMAGE_COUNT=3 <span class="tok-k">uv run</span> <span class="tok-f">--locked</span> <span class="tok-f">--project</span> envs/optimized \\
+  python scripts/eval_cosine.py <span class="tok-f">--backend</span> optimized
+IMAGE_COUNT=3 <span class="tok-k">uv run</span> <span class="tok-f">--locked</span> <span class="tok-f">--project</span> envs/optimized \\
+  python scripts/infer_latency.py <span class="tok-f">--backend</span> optimized</pre>
+          </div>
+        </div>`;
+
+      document.getElementById("qs-link-note").innerHTML = `
+        <span>${isZh
+          ? "LIBERO 四套件闭环评测（envs/libero）与从官方权重从零校准复现（.venv / envs/nvidia）详见"
+          : "LIBERO 4-suite closed-loop (envs/libero) &amp; full calibration repro (.venv / envs/nvidia):"}
+          <a href="https://github.com/VeryHappyBeaver/ThorInfer/blob/master/docs/quick_start.md" target="_blank" rel="noopener">docs/quick_start.md ↗</a></span>
+        <span style="font-family:var(--font-mono); font-size:10px;">${isZh ? "设 IMAGE_COUNT=2 切换双路图像" : "Set IMAGE_COUNT=2 for 2-Image"}</span>`;
+
+      const envs = [
+        { name: isZh ? "ThorInfer 推理实现" : "ThorInfer Runtime", path: "envs/optimized", primary: true },
+        { name: isZh ? "LIBERO 仿真客户端" : "LIBERO Sim Client", path: "envs/libero", primary: false },
+        { name: isZh ? "PyTorch BF16 基线" : "PyTorch BF16 Ref", path: ".venv", primary: false },
+        { name: isZh ? "NVIDIA TRT 对照" : "NVIDIA TRT Ref", path: "envs/nvidia", primary: false }
+      ];
+      document.getElementById("qs-env-card").innerHTML = `
+        <div class="qs-sub-head">
+          <span class="qs-sub-eyebrow">${isZh ? "UV 隔离环境" : "UV ENVIRONMENTS"}</span>
+          <span class="qs-sub-hint">${isZh ? "快速体验仅需第 1 个" : "Only 1 needed for Quick Start"}</span>
+        </div>
+        <div class="env-list">
+          ${envs.map(e => `
+            <div class="env-item ${e.primary ? 'env-primary' : ''}">
+              <span>${e.name}</span>
+              <code>${e.path}</code>
+            </div>`).join("")}
+        </div>`;
+
+      const v10Pts = isZh
+        ? ["π0.5 原生 SM110 FP8 双/三路推理实现", "LIBERO 闭环复现", "3.42 GiB 预打包权重"]
+        : ["Native SM110 FP8 2/3-Image π0.5 runtime", "LIBERO closed-loop evaluation", "3.42 GiB prepacked FP8 weights"];
+      const nextTxt = isZh ? "推进 SM110 NVFP4 量化" : "SM110 NVFP4 quantization";
+
+      document.getElementById("qs-rm-card").innerHTML = `
+        <div class="qs-sub-head">
+          <span class="qs-sub-eyebrow">${isZh ? "版本规划 · ROADMAP" : "ROADMAP"}</span>
+          <span class="mini-chip c-teal">Jetson AGX Thor · CUDA 13</span>
+        </div>
+        <div class="rm-stack">
+          <div class="rm-box v10">
+            <div class="rm-box-top">
+              <span class="rm-ver-wrap"><span class="rm-pill">v1.0</span><span class="rm-title">${isZh ? "当前已开源" : "Current Release"}</span></span>
+              <span class="mini-chip c-teal">${isZh ? "已发布" : "RELEASED"}</span>
+            </div>
+            <ul class="rm-bullets">${v10Pts.map(p => `<li>${p}</li>`).join("")}</ul>
+          </div>
+          <div class="rm-box nxt">
+            <div class="rm-next-row">
+              <span class="rm-ver-wrap"><span class="rm-pill">Next</span><span class="rm-next-txt">${nextTxt}</span></span>
+              <span class="mini-chip c-gold">${isZh ? "规划中" : "PLANNED"}</span>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function polarXY(cx, cy, r, deg) {
+      const rad = (deg - 90) * Math.PI / 180;
+      return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+    }
+
+    function donutArcPath(cx, cy, r, a0, a1) {
+      const span = a1 - a0;
+      const [x0, y0] = polarXY(cx, cy, r, a0);
+      if (span <= 0.25) {
+        const [x1, y1] = polarXY(cx, cy, r, a0 + 0.2);
+        return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+      }
+      const [x1, y1] = polarXY(cx, cy, r, a1);
+      const large = span > 180 ? 1 : 0;
+      return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+    }
+
+    function renderStage() {
+      const stages = (DATA.stage_profiling_maxn || FALLBACK_DATA.stage_profiling_maxn).stages;
+      const isZh = state.lang === "zh";
+      const totRef3 = stages.reduce((a, s) => a + s.reference_bf16_ms, 0);
+      const totRef2 = stages.reduce((a, s) => a + (s.reference_bf16_2cam_ms ?? s.reference_bf16_ms), 0);
+      const tot3 = stages.reduce((a, s) => a + s.ours_fp8_3cam_ms, 0);
+      const tot2 = stages.reduce((a, s) => a + (s.ours_fp8_2cam_ms ?? s.ours_fp8_3cam_ms), 0);
+
+      // ROW 1: Compact 3-Column 4-Bar Latency Comparison (BF16 vs FP8 · 3-Image & 2-Image)
+      const v3Lbl = isZh ? "三路图像" : "3-Image";
+      const v2Lbl = isZh ? "双路图像" : "2-Image";
+      const colsHtml = stages.map(st => {
+        const vRef3 = st.reference_bf16_ms;
+        const vRef2 = st.reference_bf16_2cam_ms;
+        const v3 = st.ours_fp8_3cam_ms;
+        const v2 = st.ours_fp8_2cam_ms;
+        const sp3 = (vRef3 / v3).toFixed(2);
+        const sp2 = (vRef2 != null && v2 != null) ? (vRef2 / v2).toFixed(2) : null;
+        const wRef2 = vRef2 != null ? Math.max(10, (vRef2 / vRef3) * 100) : 0;
+        const w3 = Math.max(8, (v3 / vRef3) * 100);
+        const w2 = v2 != null ? Math.max(7, (v2 / vRef3) * 100) : 0;
+
+        return `
+          <div class="stage-col">
+            <div class="stage-col-top">
+              <span class="stage-compact-name">${st.short_label}</span>
+              <span class="white-pill"><span style="color:${STAGE_PAL.fp8_3c_txt};">${v3Lbl} ${sp3}×</span>${sp2 ? ` · <span style="color:${STAGE_PAL.fp8_2c_txt};">${v2Lbl} ${sp2}×</span>` : ""}</span>
+            </div>
+            <div class="stage-bars-col">
+              <div class="sbar-line">
+                <div class="sbar-track"><div class="sbar-fill" style="width:100%; background:${STAGE_PAL.bf16_3c};"></div></div>
+                <span class="sbar-val" style="color:${STAGE_PAL.bf16_3c_txt};">${vRef3.toFixed(2)} ms</span>
+              </div>
+              ${vRef2 != null ? `
+              <div class="sbar-line">
+                <div class="sbar-track"><div class="sbar-fill" style="width:${wRef2.toFixed(1)}%; background:${STAGE_PAL.bf16_2c};"></div></div>
+                <span class="sbar-val" style="color:${STAGE_PAL.bf16_2c_txt};">${vRef2.toFixed(2)} ms</span>
+              </div>` : ""}
+              <div class="sbar-line">
+                <div class="sbar-track"><div class="sbar-fill" style="width:${w3.toFixed(1)}%; background:${STAGE_PAL.fp8_3c};"></div></div>
+                <span class="sbar-val" style="color:${STAGE_PAL.fp8_3c_txt};">${v3.toFixed(2)} ms</span>
+              </div>
+              ${v2 != null ? `
+              <div class="sbar-line">
+                <div class="sbar-track"><div class="sbar-fill" style="width:${w2.toFixed(1)}%; background:${STAGE_PAL.fp8_2c};"></div></div>
+                <span class="sbar-val" style="color:${STAGE_PAL.fp8_2c_txt};">${v2.toFixed(2)} ms</span>
+              </div>` : ""}
+            </div>
+          </div>`;
+      }).join("");
+
+      document.getElementById("stage-overview-root").innerHTML = `
+        <div class="stage-panel-head">
+          <span class="stage-panel-title">${isZh ? "各阶段独立耗时 · BF16 vs FP8" : "STAGE LATENCY · BF16/FP8"}</span>
+          <div class="stage-head-right">
+            <div class="stage-ov-legend">
+              <span class="swatch-lbl"><span class="swatch" style="background:${STAGE_PAL.bf16_3c};"></span>${isZh ? "BF16 三路图像" : "BF16 3-Image"}</span>
+              <span class="swatch-lbl"><span class="swatch" style="background:${STAGE_PAL.bf16_2c};"></span>${isZh ? "BF16 双路图像" : "BF16 2-Image"}</span>
+              <span class="swatch-lbl"><span class="swatch" style="background:${STAGE_PAL.fp8_3c};"></span>${isZh ? "FP8 三路图像" : "FP8 3-Image"}</span>
+              <span class="swatch-lbl"><span class="swatch" style="background:${STAGE_PAL.fp8_2c};"></span>${isZh ? "FP8 双路图像" : "FP8 2-Image"}</span>
+            </div>
+            <span class="white-pill"><span style="color:${STAGE_PAL.fp8_3c_txt};">${v3Lbl} ${(totRef3 / tot3).toFixed(2)}×</span> (${tot3.toFixed(1)} ms) · <span style="color:${STAGE_PAL.fp8_2c_txt};">${v2Lbl} ${(totRef2 / tot2).toFixed(2)}×</span> (${tot2.toFixed(1)} ms)</span>
+          </div>
+        </div>
+        <div class="stage-3col">${colsHtml}</div>`;
+
+      // ROW 2: Scheme E White Mini-Card 9px Donut Triplets (v1.0 NSYS)
+      const order = ["FFN (FC1+FC2)", "Attention (QKV+Attn+O)", "Norm", "Others"];
+      const strokeW = 9;
+      const trackW = 13;
+      const renderNsysPanel = (title, totKey, brkKey, cardCls) => {
+        const totSum = stages.reduce((a, s) => a + (s[totKey] ?? s.nsys_total_ms), 0);
+        const tiles = stages.map(st => {
+          const items = st[brkKey] || st.kernel_breakdown_ms;
+          const totMs = st[totKey] ?? st.nsys_total_ms;
+          const grouped = Object.fromEntries(order.map(k => [k, 0]));
+          items.forEach(x => { grouped[mapKernelGroup(x.group)] += x.ms; });
+          const segTot = Object.values(grouped).reduce((a, b) => a + b, 0);
+
+          const cx = 56, cy = 56, r = 42;
+          const C = 2 * Math.PI * r;
+          const active = order.filter(k => grouped[k] > 0);
+          const gapPx = 3.2;
+          const availVis = C - active.length * gapPx;
+          const rawVis = active.map(k => availVis * (grouped[k] / segTot));
+          let deficit = 0;
+          const visLens = rawVis.map(v => {
+            if (v < strokeW) { deficit += strokeW - v; return strokeW; }
+            return v;
+          });
+          if (deficit > 0) {
+            const maxI = visLens.indexOf(Math.max(...visLens));
+            visLens[maxI] -= deficit;
+          }
+
+          let cursorPx = 0;
+          const arcs = active.map((k, idx) => {
+            const vLen = visLens[idx];
+            const pStart = cursorPx + strokeW / 2;
+            const pEnd = Math.max(pStart + 0.15, cursorPx + vLen - strokeW / 2);
+            cursorPx += vLen + gapPx;
+            const a0 = (pStart / C) * 360;
+            const a1 = (pEnd / C) * 360;
+            const pct = (grouped[k] / segTot * 100).toFixed(1);
+            const tip = `${st.short_label} · ${k}<br>${grouped[k].toFixed(3)} ms (${pct}%)`;
+            return `<path class="donut-arc" d="${donutArcPath(cx, cy, r, a0, a1)}" fill="none" stroke="${GROUP_COLORS[k]}" stroke-width="${strokeW}" stroke-linecap="round" data-tip="${tip}"/>`;
+          }).join("");
+
+          const ffnP = Math.round((grouped["FFN (FC1+FC2)"] / segTot) * 100);
+          const attnP = Math.round((grouped["Attention (QKV+Attn+O)"] / segTot) * 100);
+          return `
+            <div class="donut-tile">
+              <svg width="112" height="112" viewBox="0 0 112 112" aria-label="${st.short_label}">
+                <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#F1F3F0" stroke-width="${trackW}"/>
+                ${arcs}
+                <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="14.8" font-weight="800" fill="#1C2522">${totMs.toFixed(2)}</text>
+                <text x="${cx}" y="${cy + 12}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.2" font-weight="700" fill="#5C6863">ms</text>
+              </svg>
+              <div class="donut-stage">${st.short_label}</div>
+              <div class="donut-stat">
+                <span style="color:${STAGE_PAL.fp8_3c_txt};">FFN ${ffnP}%</span><span class="donut-sep"> · </span><span style="color:${STAGE_PAL.fp8_2c_txt};">Attn ${attnP}%</span>
+              </div>
+            </div>`;
+        }).join("");
+
+        return `
+          <div class="nsys-card ${cardCls}">
+            <div class="nsys-card-head">
+              <span class="nsys-card-title">${title}</span>
+              <span class="white-pill">${totSum.toFixed(2)} ms</span>
+            </div>
+            <div class="donut-grid">${tiles}</div>
+          </div>`;
+      };
+
+      document.getElementById("nsys-split-root").innerHTML =
+        renderNsysPanel(isZh ? "三路图像 · 算子耗时占比" : "3-IMAGE KERNEL SHARE", "nsys_total_ms", "kernel_breakdown_ms", "nsys-3c") +
+        renderNsysPanel(isZh ? "双路图像 · 算子耗时占比" : "2-IMAGE KERNEL SHARE", "nsys_total_2cam_ms", "kernel_breakdown_2cam_ms", "nsys-2c");
+
+      const tip = document.getElementById("stage-tip");
+      if (tip) {
+        document.querySelectorAll(".donut-arc").forEach(el => {
+          el.addEventListener("mouseenter", () => { tip.innerHTML = el.dataset.tip; tip.classList.add("show"); });
+          el.addEventListener("mousemove", e => { tip.style.left = (e.clientX + 14) + "px"; tip.style.top = (e.clientY - 12) + "px"; });
+          el.addEventListener("mouseleave", () => tip.classList.remove("show"));
+        });
+      }
+
+      const legLabels = {
+        "FFN (FC1+FC2)": "FFN (FC1+FC2)",
+        "Attention (QKV+Attn+O)": "Attention (QKV+Attn+O)",
+        "Norm": "Norm",
+        "Others": isZh ? "Others（Patch / RoPE / Action）" : "Others (Patch / RoPE / Action)"
+      };
+      document.getElementById("nsys-legend-root").innerHTML = `
+        <div class="nsys-legend-items">
+          ${order.map(k => `<span class="swatch-lbl"><span class="swatch" style="background:${GROUP_COLORS[k]};"></span>${legLabels[k]}</span>`).join("")}
+        </div>`;
+    }
+
+    /* ===== Native Retina HTML5 Synchronized Race Player ===== */
+    const RACE_SHEET = { cols: 9, rows: 9, fw: 640, fh: 320, count: 81, steps: 80 };
+    const raceImg = new Image();
+    raceImg.decoding = "async";
+    const raceState = { t: 0, playing: true, visible: false, imgStarted: false, lastTs: null, totalDur: 21.40, midJumpT: 4.05, lanes: [], sheetReady: false };
+    const raceDom = {
+      clock: document.getElementById("race-clock"),
+      time: document.getElementById("race-time-txt"),
+      scrub: document.getElementById("race-scrub")
+    };
+
+    function buildRaceDOM() {
+      const byId = Object.fromEntries(DATA.latency.backends.map(b => [b.id, b]));
+      const isZh = state.lang === "zh";
+      const hero = byId.ours_fp8_2cam?.maxn_e2e_ms ? byId.ours_fp8_2cam : byId.ours_fp8_3cam;
+      const heroLabel = byId.ours_fp8_2cam?.maxn_e2e_ms
+        ? (isZh ? "ThorInfer FP8（双路图像）" : "ThorInfer FP8 (2-Image)")
+        : (isZh ? "ThorInfer FP8（三路图像）" : "ThorInfer FP8 (3-Image)");
+
+      const rowDefs = [
+        {
+          id: "r30", hz: 30, powerKey: "maxn_e2e_ms", badgeCls: "pill-mint",
+          badge: "33.3 ms / call · replan=1",
+          title: isZh
+            ? "30 Hz 常见 RGB 相机帧率（如 RealSense / ZED）"
+            : "30 Hz Standard RGB Camera Rate (RealSense / ZED)"
+        },
+        {
+          id: "r20", hz: 20, powerKey: "maxn_e2e_ms", badgeCls: "pill-peri",
+          badge: "50.0 ms / call · replan=1",
+          title: isZh
+            ? "20 Hz LIBERO 官方仿真控制频率"
+            : "20 Hz Official LIBERO Control Rate"
+        }
+      ];
+
+      const legEl = document.getElementById("race-legend");
+      if (legEl) {
+        legEl.innerHTML = isZh
+          ? `<span style="color:var(--ink); font-weight:700;">单步耗时拆解：</span>
+             <span class="race-lg-item"><span class="race-lg-dot" style="background:#3D9A9B;"></span>预算内推理耗时</span>
+             <span class="race-lg-item"><span class="race-lg-dot" style="background:#A8DCD4;"></span>单步预算余量</span>
+             <span class="race-lg-item"><span class="race-lg-dot" style="background:#E08882;"></span>超出单步预算</span>`
+          : `<span style="color:var(--ink); font-weight:700;">Step breakdown:</span>
+             <span class="race-lg-item"><span class="race-lg-dot" style="background:#3D9A9B;"></span>In-budget inference</span>
+             <span class="race-lg-item"><span class="race-lg-dot" style="background:#A8DCD4;"></span>Step budget headroom</span>
+             <span class="race-lg-item"><span class="race-lg-dot" style="background:#E08882;"></span>Over step budget</span>`;
+      }
+
+      const root = document.getElementById("race-rows-root");
+      raceState.lanes = [];
+      let maxFin = 0;
+      const rowStats = {};
+
+      root.innerHTML = rowDefs.map(r => {
+        const budget = 1000.0 / r.hz;
+        const specs = [
+          { name: "PyTorch BF16 (eager)", ms: byId.baseline_eager[r.powerKey], cls: "lane-oat", doneCls: "done-pt", role: "pt" },
+          { name: "NVIDIA TensorRT FP8", ms: byId.nvidia_trt_fp8[r.powerKey], cls: "lane-peri", doneCls: "done-trt", role: "trt" },
+          { name: heroLabel, ms: hero[r.powerKey], cls: "lane-mint", doneCls: "done-hero", role: "hero" }
+        ];
+        const heroFin = RACE_SHEET.steps * (Math.max(budget, specs[2].ms) / 1000.0);
+        const trtFin  = RACE_SHEET.steps * (Math.max(budget, specs[1].ms) / 1000.0);
+        const ptFin   = RACE_SHEET.steps * (Math.max(budget, specs[0].ms) / 1000.0);
+        rowStats[r.id] = { heroFin, trtFin, ptFin };
+
+        const cardsHtml = specs.map((sp, idx) => {
+          const effDtMs = Math.max(budget, sp.ms);
+          const effHz = 1000.0 / effDtMs;
+          const pass = sp.ms <= budget;
+          const margin = budget - sp.ms;
+          const finS = RACE_SHEET.steps * (effDtMs / 1000.0);
+          if (finS > maxFin) maxFin = finS;
+          const modelShare = pass ? (sp.ms / budget) : (budget / sp.ms);
+          const waitShare  = pass ? ((budget - sp.ms) / budget) : 0;
+          const overShare  = pass ? 0 : ((sp.ms - budget) / sp.ms);
+          const statusTxt = pass
+            ? (isZh ? `${r.hz} Hz · 预算内 (+${margin.toFixed(1)}ms)` : `${r.hz} Hz · IN BUDGET (+${margin.toFixed(1)}ms)`)
+            : (isZh ? `${effHz.toFixed(1)} Hz · 超出 (+${(-margin).toFixed(1)}ms)` : `${effHz.toFixed(1)} Hz · OVER (+${(-margin).toFixed(1)}ms)`);
+          let subTag;
+          if (sp.role === "hero") {
+            subTag = isZh ? `满足 ${r.hz} Hz 预算` : `WITHIN ${r.hz} Hz BUDGET`;
+          } else if (sp.role === "trt") {
+            subTag = isZh
+              ? `慢 ${(finS / heroFin).toFixed(2)}× (+${(finS - heroFin).toFixed(2)}s)`
+              : `${(finS / heroFin).toFixed(2)}× SLOWER (+${(finS - heroFin).toFixed(2)}s)`;
+          } else {
+            subTag = isZh
+              ? `慢 ${(finS / heroFin).toFixed(1)}× (+${(finS - heroFin).toFixed(1)}s)`
+              : `${(finS / heroFin).toFixed(1)}× SLOWER (+${(finS - heroFin).toFixed(1)}s)`;
+          }
+          const laneId = `${r.id}_${idx}`;
+          raceState.lanes.push({ id: laneId, pass, dtS: effDtMs / 1000.0, finS, modelShare, waitShare, overShare, lastFrame: -1 });
+          return `
+            <div class="race-lane ${sp.cls}">
+              <div class="race-lane-top">
+                <span class="race-lane-name">${sp.name}</span>
+                <span class="race-ms-pill">${sp.ms.toFixed(1)} ms</span>
+              </div>
+              <span class="race-status-pill ${pass ? "pass" : "miss"}">${statusTxt}</span>
+              <div class="race-viewport">
+                <canvas class="race-canvas" id="rc_${laneId}" width="${RACE_SHEET.fw}" height="${RACE_SHEET.fh}"></canvas>
+                <div class="race-done-banner ${sp.doneCls}" id="rd_${laneId}">
+                  <span class="race-done-t"><span class="race-done-dot"></span>${isZh ? "完赛" : "DONE"} · ${finS.toFixed(2)} s</span>
+                  <span class="race-done-sub">${subTag}</span>
+                </div>
+              </div>
+              <div class="race-meta">
+                <span id="rs_${laneId}">${isZh ? `第 0/${RACE_SHEET.steps} 步 (0%)` : `Step 0/${RACE_SHEET.steps} (0%)`}</span>
+                <span id="rt_${laneId}">0.00 s</span>
+              </div>
+              <div class="race-track"><div class="race-fill" id="rf_${laneId}"></div></div>
+              <div class="brk-wrap">
+                <div class="brk-labels">
+                  <span id="bl_${laneId}" style="color:#1B4E4F;">${isZh ? (pass ? '推理 0.00s' : '预算内 0.00s') : (pass ? 'Infer 0.00s' : 'Budget 0.00s')}</span>
+                  <span id="br_${laneId}" style="color:${pass ? '#4A7C76' : '#8F3E38'};">${isZh ? (pass ? '余量 0.00s' : '超时 +0.00s') : (pass ? 'Free 0.00s' : 'Over +0.00s')}</span>
+                </div>
+                <div class="brk-track">
+                  <div class="brk-seg seg-model" id="bm_${laneId}" style="width:0%;"></div>
+                  ${pass
+                    ? `<div class="brk-seg seg-wait" id="bw_${laneId}" style="width:0%;"></div>`
+                    : `<div class="brk-seg seg-over" id="bo_${laneId}" style="width:0%;"></div>`
+                  }
+                </div>
+              </div>
+            </div>`;
+        }).join("");
+
+        return `
+          <div class="race-row-block">
+            <div class="race-row-head">
+              <span class="race-row-title">${r.title}</span>
+              <span class="pill ${r.badgeCls}">${r.badge}</span>
+            </div>
+            <div class="race-grid">${cardsHtml}</div>
+          </div>`;
+      }).join("");
+
+      raceState.totalDur = maxFin + 2.2;
+      const scrub = document.getElementById("race-scrub");
+      scrub.max = raceState.totalDur.toFixed(2);
+
+      const o3Maxn = byId.ours_fp8_3cam.maxn_e2e_ms;
+      const discEl = document.getElementById("race-disclaimer");
+      if (discEl) {
+        discEl.innerHTML = isZh
+          ? `<div class="race-disc-line"><strong>模拟口径：</strong>沿同一条 ${RACE_SHEET.steps} 步轨迹（<code>replan=1</code>），按各后端 MAXN 实测 <code>policy_e2e</code> 均值与目标步频预算推演时间轴（三路图像 ${o3Maxn.toFixed(1)} ms 同样满足 30 Hz 预算）。</div>
+             <div class="race-disc-line"><strong>测量边界：</strong>仅用于直观呈现推理延迟差异，不代表真实闭环任务耗时，且未计入网络通信、仿真步进与真机执行开销。</div>`
+          : `<div class="race-disc-line"><strong>Simulation Setup:</strong> Plays back the same ${RACE_SHEET.steps}-step trajectory (<code>replan=1</code>) paced by each backend’s measured MAXN mean <code>policy_e2e</code> latency against target budgets (3-Image ${o3Maxn.toFixed(1)} ms also clears 30 Hz).</div>
+             <div class="race-disc-line"><strong>Scope Boundary:</strong> Illustrates inference-latency differences only; does not represent real closed-loop task duration and excludes network, simulation, and actuation overhead.</div>`;
+      }
+
+      raceState.lanes.forEach(ln => {
+        ln.canvas = document.getElementById(`rc_${ln.id}`);
+        ln.ctx = ln.canvas.getContext("2d");
+        ln.ctx.imageSmoothingEnabled = true;
+        ln.ctx.imageSmoothingQuality = "high";
+        ln.doneEl = document.getElementById(`rd_${ln.id}`);
+        ln.stepEl = document.getElementById(`rs_${ln.id}`);
+        ln.timeEl = document.getElementById(`rt_${ln.id}`);
+        ln.fillEl = document.getElementById(`rf_${ln.id}`);
+        ln.blEl   = document.getElementById(`bl_${ln.id}`);
+        ln.brEl   = document.getElementById(`br_${ln.id}`);
+        ln.bmEl   = document.getElementById(`bm_${ln.id}`);
+        ln.bwEl   = document.getElementById(`bw_${ln.id}`);
+        ln.boEl   = document.getElementById(`bo_${ln.id}`);
+      });
+      paintRace(true);
+    }
+
+    function paintRace(forceDraw = false) {
+      const t = raceState.t;
+      const tot = raceState.totalDur;
+      const isZh = state.lang === "zh";
+      const clkStr = t.toFixed(2).padStart(5, "0");
+      raceDom.clock.textContent = (isZh ? "模拟时钟  " : "SIM CLOCK  ") + clkStr + " s";
+      raceDom.time.textContent = `${clkStr} / ${tot.toFixed(2)} s`;
+      raceDom.scrub.value = t.toFixed(2);
+
+      for (const ln of raceState.lanes) {
+        const done = t >= ln.finS;
+        const elapsed = done ? ln.finS : t;
+        const stepIdx = Math.min(RACE_SHEET.steps, Math.floor(t / ln.dtS));
+        const stepChanged = forceDraw || stepIdx !== ln.lastFrame;
+        const timePct = Math.min(100, (elapsed / ln.finS) * 100);
+
+        if (raceState.sheetReady && stepChanged) {
+          const col = stepIdx % RACE_SHEET.cols;
+          const row = Math.floor(stepIdx / RACE_SHEET.cols);
+          ln.ctx.drawImage(
+            raceImg,
+            col * RACE_SHEET.fw, row * RACE_SHEET.fh, RACE_SHEET.fw, RACE_SHEET.fh,
+            0, 0, RACE_SHEET.fw, RACE_SHEET.fh
+          );
+          ln.lastFrame = stepIdx;
+        }
+        if (stepChanged) {
+          const pct = (stepIdx / RACE_SHEET.steps) * 100;
+          ln.stepEl.textContent = isZh
+            ? `第 ${stepIdx}/${RACE_SHEET.steps} 步 (${Math.round(pct)}%)`
+            : `Step ${stepIdx}/${RACE_SHEET.steps} (${Math.round(pct)}%)`;
+          ln.fillEl.style.width = `${Math.max(2, pct).toFixed(1)}%`;
+        }
+        ln.doneEl.classList.toggle("visible", done);
+        ln.timeEl.textContent = `${elapsed.toFixed(2)} s`;
+
+        const modelS = elapsed * ln.modelShare;
+        ln.bmEl.style.width = `${(timePct * ln.modelShare).toFixed(1)}%`;
+        if (ln.pass) {
+          const waitS = elapsed * ln.waitShare;
+          ln.bwEl.style.width = `${(timePct * ln.waitShare).toFixed(1)}%`;
+          ln.blEl.textContent = isZh
+            ? `推理 ${modelS.toFixed(2)}s (${Math.round(ln.modelShare * 100)}%)`
+            : `Infer ${modelS.toFixed(2)}s (${Math.round(ln.modelShare * 100)}%)`;
+          ln.brEl.textContent = isZh
+            ? `余量 ${waitS.toFixed(2)}s (${Math.round(ln.waitShare * 100)}%)`
+            : `Free ${waitS.toFixed(2)}s (${Math.round(ln.waitShare * 100)}%)`;
+        } else {
+          const overS = elapsed * ln.overShare;
+          ln.boEl.style.width = `${(timePct * ln.overShare).toFixed(1)}%`;
+          ln.blEl.textContent = isZh ? `预算内 ${modelS.toFixed(2)}s` : `Budget ${modelS.toFixed(2)}s`;
+          ln.brEl.textContent = isZh
+            ? `超时 +${overS.toFixed(2)}s (${Math.round(ln.overShare * 100)}%)`
+            : `Over +${overS.toFixed(2)}s (${Math.round(ln.overShare * 100)}%)`;
+        }
+      }
+    }
+
+    function updateRacePlayBtn() {
+      const b = document.getElementById("race-play-btn");
+      if (!b) return;
+      b.textContent = raceState.playing
+        ? (state.lang === "zh" ? "⏸ 暂停" : "⏸ Pause")
+        : (state.lang === "zh" ? "▶ 播放" : "▶ Play");
+    }
+
+    function raceLoop(ts) {
+      if (raceState.playing && raceState.visible && !document.hidden) {
+        if (raceState.lastTs !== null) {
+          const dt = Math.min(0.1, (ts - raceState.lastTs) / 1000.0);
+          raceState.t += dt;
+          if (raceState.t > raceState.totalDur) raceState.t = 0;
+          paintRace(false);
+        }
+        raceState.lastTs = ts;
+      } else {
+        raceState.lastTs = null;
+      }
+      requestAnimationFrame(raceLoop);
+    }
+
+    raceImg.onload = () => {
+      const doneDecode = () => { raceState.sheetReady = true; paintRace(true); };
+      if (raceImg.decode) raceImg.decode().then(doneDecode).catch(doneDecode);
+      else doneDecode();
+    };
+
+    /* Defer heavy media decode & off-screen playback so Hero interaction runs at full 60/120 fps */
+    (function initMediaObservers() {
+      const raceEl = document.getElementById("race-player");
+      if ("IntersectionObserver" in window && raceEl) {
+        const raceObs = new IntersectionObserver(entries => {
+          const vis = entries[0].isIntersecting;
+          raceState.visible = vis;
+          if (vis && !raceState.imgStarted) {
+            raceState.imgStarted = true;
+            raceImg.src = "./assets/race/wallclock_race_frames.webp?v=maxn80";
+          }
+          if (!vis) raceState.lastTs = null;
+        }, { rootMargin: "220px 0px" });
+        raceObs.observe(raceEl);
+
+        const vidObs = new IntersectionObserver(entries => {
+          entries.forEach(en => {
+            const v = en.target;
+            if (en.isIntersecting) {
+              if (state.playing) v.play().catch(() => {});
+            } else {
+              v.pause();
+            }
+          });
+        }, { rootMargin: "180px 0px" });
+        document.querySelectorAll(".rollout-video").forEach(v => vidObs.observe(v));
+      } else {
+        raceState.visible = true;
+        raceState.imgStarted = true;
+        raceImg.src = "./assets/race/wallclock_race_frames.webp?v=maxn80";
+        document.querySelectorAll(".rollout-video").forEach(v => v.play().catch(() => {}));
+      }
+    })();
+
+    document.getElementById("race-play-btn").addEventListener("click", () => {
+      raceState.playing = !raceState.playing;
+      raceState.lastTs = null;
+      updateRacePlayBtn();
+    });
+    document.getElementById("race-restart-btn").addEventListener("click", () => {
+      raceState.t = 0; raceState.playing = true; raceState.lastTs = null;
+      updateRacePlayBtn(); paintRace(true);
+    });
+    document.getElementById("race-scrub").addEventListener("input", (e) => {
+      raceState.t = parseFloat(e.target.value) || 0;
+      raceState.playing = false; raceState.lastTs = null;
+      updateRacePlayBtn(); paintRace(true);
+    });
+
+    function renderAll() {
+      renderHero();
+      renderRolloutMeta();
+      buildRaceDOM();
+      renderLatency();
+      renderFidelity();
+      renderStage();
+      renderQuickstart();
+    }
+
+    function applyLang() {
+      const dict = I18N[state.lang];
+      document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+      document.getElementById("lang-toggle").textContent = state.lang === "zh" ? "EN" : "中文";
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const k = el.getAttribute("data-i18n");
+        if (dict[k]) el.innerHTML = dict[k];
+      });
+      document.getElementById("toggle-play").textContent = state.playing
+        ? (state.lang === "zh" ? "⏸ 暂停视频" : "⏸ Pause Videos")
+        : (state.lang === "zh" ? "▶ 播放视频" : "▶ Play Videos");
+      document.querySelectorAll(".copy-btn").forEach(b => { b.textContent = state.lang === "zh" ? "复制" : "Copy"; });
+      updateRacePlayBtn();
+      renderAll();
+    }
+
+    document.getElementById("lang-toggle").addEventListener("click", () => { state.lang = state.lang === "en" ? "zh" : "en"; applyLang(); });
+    document.querySelectorAll("[data-power]").forEach(btn => btn.addEventListener("click", () => {
+      state.power = btn.dataset.power;
+      document.querySelectorAll("[data-power]").forEach(b => b.classList.toggle("active", b === btn));
+      renderLatency();
+    }));
+    document.querySelectorAll("[data-metric]").forEach(btn => btn.addEventListener("click", () => {
+      state.metric = btn.dataset.metric;
+      document.querySelectorAll("[data-metric]").forEach(b => b.classList.toggle("active", b === btn));
+      renderLatency();
+    }));
+    document.addEventListener("click", e => {
+      const btn = e.target.closest?.(".copy-btn[data-copy-raw]");
+      if (!btn) return;
+      navigator.clipboard?.writeText(decodeURIComponent(btn.dataset.copyRaw));
+      btn.textContent = state.lang === "zh" ? "已复制" : "Copied";
+      setTimeout(() => { btn.textContent = state.lang === "zh" ? "复制" : "Copy"; }, 1400);
+    });
+    document.getElementById("toggle-play").addEventListener("click", () => {
+      state.playing = !state.playing;
+      document.querySelectorAll(".rollout-video").forEach(v => { state.playing ? v.play().catch(() => {}) : v.pause(); });
+      document.getElementById("toggle-play").textContent = state.playing
+        ? (state.lang === "zh" ? "⏸ 暂停视频" : "⏸ Pause Videos")
+        : (state.lang === "zh" ? "▶ 播放视频" : "▶ Play Videos");
+    });
+    document.querySelectorAll(".copy-btn[data-copy]").forEach(btn => btn.addEventListener("click", () => {
+      navigator.clipboard?.writeText(document.getElementById(btn.dataset.copy).innerText);
+      btn.textContent = state.lang === "zh" ? "已复制" : "Copied";
+      setTimeout(() => { btn.textContent = state.lang === "zh" ? "复制" : "Copy"; }, 1400);
+    }));
+
+    fetch("./benchmarks.json")
+      .then(r => r.ok ? r.json() : null)
+      .then(json => {
+        if (json && json.latency && json.action_fidelity && json.stage_profiling_maxn) {
+          DATA = json;
+          const subs = {
+            encode: "SigLIP Vision Encoder · 27 Layers · 3×224 / 2×224",
+            prefill: "PaliGemma VLM · 18 Layers · 968 / 712 Tokens",
+            denoise: "Action Expert · 18 Layers × 10 Euler Steps"
+          };
+          DATA.stage_profiling_maxn.stages.forEach(s => { if (!s.subtitle) s.subtitle = subs[s.id] || ""; });
+          renderAll();
+        }
+      }).catch(() => {});
+
+    /* ===== Bauhaus Kinetic Wordmark (Zero-Reflow rAF Spring Lerp + Cursor-Tracked O) ===== */
+    (function initBauhausHero() {
+      const hero = document.getElementById("hero-section");
+      const svg = document.getElementById("bauhaus-wm");
+      const trackO = document.getElementById("hero-track-o");
+      if (!hero || !svg) return;
+
+      const items = Array.from(svg.querySelectorAll(".bh-g")).map(el => ({
+        el, gx: parseFloat(el.dataset.x),
+        y: 0, ty: 0, rot: 0, trot: 0, sc: 1, tsc: 1
+      }));
+      let oAng = 0, toAng = 0;
+      let cachedRect = null, oCenter = null;
+      let rafId = null;
+
+      let enterTimer = setTimeout(() => svg.classList.remove("anim-enter"), 950);
+
+      function refreshBounds() {
+        cachedRect = svg.getBoundingClientRect();
+        oCenter = {
+          x: cachedRect.left + (124 / 376) * cachedRect.width,
+          y: cachedRect.top + (45 / 78) * cachedRect.height
+        };
+      }
+      window.addEventListener("resize", () => { cachedRect = null; }, { passive: true });
+      window.addEventListener("scroll", () => { cachedRect = null; }, { passive: true });
+
+      function step() {
+        let moving = false;
+        const k = 0.22;
+        if (trackO) {
+          const diff = ((toAng - oAng + 540) % 360) - 180;
+          if (Math.abs(diff) > 0.15) {
+            oAng += diff * k;
+            trackO.style.transform = `rotate(${oAng.toFixed(1)}deg)`;
+            moving = true;
+          } else if (oAng !== toAng) {
+            oAng = toAng;
+            trackO.style.transform = oAng === 0 ? "" : `rotate(${oAng.toFixed(1)}deg)`;
+          }
+        }
+        for (const it of items) {
+          const dy = it.ty - it.y, dr = it.trot - it.rot, ds = it.tsc - it.sc;
+          if (Math.abs(dy) > 0.06 || Math.abs(dr) > 0.06 || Math.abs(ds) > 0.001) {
+            it.y += dy * k; it.rot += dr * k; it.sc += ds * k;
+            it.el.style.transform = `translateY(${it.y.toFixed(2)}px) rotate(${it.rot.toFixed(2)}deg) scale(${it.sc.toFixed(3)})`;
+            moving = true;
+          } else if (it.ty === 0 && (it.y !== 0 || it.rot !== 0 || it.sc !== 1)) {
+            it.y = 0; it.rot = 0; it.sc = 1;
+            it.el.style.transform = "";
+          }
+        }
+        rafId = moving ? requestAnimationFrame(step) : null;
+      }
+      function kick() { if (!rafId) rafId = requestAnimationFrame(step); }
+
+      svg.addEventListener("click", () => {
+        clearTimeout(enterTimer);
+        svg.classList.remove("anim-enter");
+        void svg.getBoundingClientRect();
+        svg.classList.add("anim-enter");
+        enterTimer = setTimeout(() => svg.classList.remove("anim-enter"), 950);
+      });
+
+      hero.addEventListener("mouseenter", () => {
+        svg.classList.remove("anim-enter");
+        refreshBounds();
+      });
+
+      hero.addEventListener("mousemove", e => {
+        if (!cachedRect) refreshBounds();
+        if (oCenter) {
+          toAng = Math.atan2(e.clientY - oCenter.y, e.clientX - oCenter.x) * (180 / Math.PI) + 90;
+        }
+        const relX = ((e.clientX - cachedRect.left) / cachedRect.width) * 376;
+        const relY = e.clientY - (cachedRect.top + cachedRect.height / 2);
+        const inBand = Math.abs(relY) < 95 && relX > -40 && relX < 416;
+        for (const it of items) {
+          if (!inBand) { it.ty = 0; it.trot = 0; it.tsc = 1; continue; }
+          const dist = Math.abs(relX - it.gx);
+          const inf = Math.max(0, 1 - dist / 90);
+          it.ty = -inf * 9.5;
+          it.trot = ((relX - it.gx) / 90) * inf * -6;
+          it.tsc = 1 + inf * 0.08;
+        }
+        kick();
+      }, { passive: true });
+
+      hero.addEventListener("mouseleave", () => {
+        toAng = 0;
+        for (const it of items) { it.ty = 0; it.trot = 0; it.tsc = 1; }
+        kick();
+      });
+    })();
+
+    applyLang();
+    requestAnimationFrame(raceLoop);
+  </script>
+</body>
+</html>

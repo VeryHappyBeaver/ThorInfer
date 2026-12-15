@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Quick Start & Troubleshooting Docs
+    url: https://github.com/VeryHappyBeaver/ThorInfer/blob/master/docs/quick_start.md
+    about: Check setup steps, submodule initialization, and SHA-256 weight verification first.
+  - name: Interactive Project Page & Benchmarks
+    url: https://veryhappybeaver.github.io/ThorInfer/
+    about: Browse verified MAXN latency, action cosine, and LIBERO closed-loop results.
