@@ -22,15 +22,16 @@ projects, toolchains, and model assets:
      the Google Gemma Terms of Use.
 
 3. NVIDIA Jetson AI Lab (nvidia_pi05) & NVIDIA CUTLASS / CuTe DSL
-   - Repository: https://github.com/NVIDIA-AI-IOT/jetson_ai_lab
+   - Repository: https://github.com/NVIDIA-AI-IOT/jetson-ai-lab
    - Licenses: Apache License 2.0 / BSD 3-Clause License (see
      optimized/THIRD_PARTY_NOTICES.txt for kernel-level notices).
    - Usage: TensorRT FP8 comparison baseline, Blackwell SM110 CUTLASS/CuTe
      kernel infrastructure, and reference tutorial benchmarks.
 
-4. FlashAttention / QuACK
-   - License: BSD 3-Clause License (see optimized/THIRD_PARTY_NOTICES.txt).
-   - Usage: Fixed-shape attention mainloop and numerical helpers.
+4. FlashAttention / QuACK & Triton
+   - Licenses: BSD 3-Clause License / MIT License (see
+     optimized/THIRD_PARTY_NOTICES.txt).
+   - Usage: Fixed-shape attention mainloop helpers and SM110 kernel toolchain.
 
 5. LIBERO
    - Repository: https://github.com/Lifelong-Robot-Learning/LIBERO

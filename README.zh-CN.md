@@ -138,6 +138,11 @@ IMAGE_COUNT=3 uv run --locked --project envs/optimized python scripts/infer_late
 }
 ```
 
-## 开源协议
+## 致谢与开源协议
 
-基于 [Apache-2.0 协议](LICENSE) 开源。上游 `pi05_libero` 权重源自 Physical Intelligence 的 OpenPI（Apache-2.0），其 PaliGemma 主干与分词器权重遵循 [Google Gemma 使用条款](https://ai.google.dev/gemma/terms)。
+ThorInfer 代码基于 [Apache-2.0 协议](LICENSE) 开源；托管于 Hugging Face 的 PaliGemma / Gemma 派生权重与分词器遵循 [Google Gemma 使用条款](https://ai.google.dev/gemma/terms)。完整第三方声明见 [`NOTICE`](NOTICE) 与 [`optimized/THIRD_PARTY_NOTICES.txt`](optimized/THIRD_PARTY_NOTICES.txt)。
+
+- [**OpenPI**](https://github.com/Physical-Intelligence/openpi) — `π0.5` 模型结构、上游 `pi05_libero` 权重与 LIBERO 评测协议（Apache-2.0）
+- [**NVIDIA Jetson AI Lab**](https://github.com/NVIDIA-AI-IOT/jetson-ai-lab) 与 [**CUTLASS / CuTe DSL**](https://github.com/NVIDIA/cutlass) — TensorRT FP8 对照基线与 Blackwell SM110 算子基础设施（Apache-2.0 / BSD-3-Clause）
+- [**FlashAttention / QuACK**](https://github.com/Dao-AILab/flash-attention) 与 [**Triton**](https://github.com/triton-lang/triton) — 注意力主循环数值辅助与 SM110 算子工具链（BSD-3-Clause / MIT）
+- [**LIBERO**](https://github.com/Lifelong-Robot-Learning/LIBERO) — 四套件 MuJoCo 闭环操作仿真基准（MIT）

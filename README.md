@@ -138,6 +138,11 @@ IMAGE_COUNT=3 uv run --locked --project envs/optimized python scripts/infer_late
 }
 ```
 
-## License
+## Acknowledgments & License
 
-Released under the [Apache-2.0 License](LICENSE). Upstream `pi05_libero` checkpoint weights are derived from Physical Intelligence’s OpenPI (Apache-2.0), with PaliGemma backbone weights subject to the [Google Gemma Terms of Use](https://ai.google.dev/gemma/terms).
+ThorInfer is released under the [Apache-2.0 License](LICENSE); derived PaliGemma/Gemma weights and tokenizer hosted on Hugging Face remain subject to the [Google Gemma Terms of Use](https://ai.google.dev/gemma/terms). Full third-party notices are listed in [`NOTICE`](NOTICE) and [`optimized/THIRD_PARTY_NOTICES.txt`](optimized/THIRD_PARTY_NOTICES.txt).
+
+- [**OpenPI**](https://github.com/Physical-Intelligence/openpi) — `π0.5` architecture, upstream `pi05_libero` checkpoint, and LIBERO evaluation protocol (Apache-2.0)
+- [**NVIDIA Jetson AI Lab**](https://github.com/NVIDIA-AI-IOT/jetson-ai-lab) & [**CUTLASS / CuTe DSL**](https://github.com/NVIDIA/cutlass) — TensorRT FP8 baseline reference and Blackwell SM110 kernel infrastructure (Apache-2.0 / BSD-3-Clause)
+- [**FlashAttention / QuACK**](https://github.com/Dao-AILab/flash-attention) & [**Triton**](https://github.com/triton-lang/triton) — attention mainloop helpers and SM110 kernel toolchain (BSD-3-Clause / MIT)
+- [**LIBERO**](https://github.com/Lifelong-Robot-Learning/LIBERO) — 4-suite MuJoCo closed-loop manipulation benchmark (MIT)

@@ -21,7 +21,7 @@
 
 ## 路径 A：快速体验（预打包 FP8 权重）
 
-仓库已随 Git 分发校验清单 `checkpoints/SHA256SUMS`、40 份 held-out 固定观测（`observation.npz`）、40 组 BF16 eager 参考动作（`dataset/pi05_libero/baseline_actions.npz`）及 `task_00/images_{2,3}/{model,stages}.pt`。使用 `--pack fast` 预打包权重无需下载 `6.73 GiB` 的 BF16 `model.safetensors`，也无需访问 GCS。
+仓库已随 Git 分发校验清单 `checkpoints/SHA256SUMS`、40 份 held-out 固定观测（`observation.npz`）与 40 组 BF16 eager 参考动作（`dataset/pi05_libero/baseline_actions.npz`）。使用 `--pack fast` 预打包权重无需下载 `6.73 GiB` 的 BF16 `model.safetensors`，也无需访问 GCS。
 
 ### A.1 克隆仓库并安装 `envs/optimized`
 
