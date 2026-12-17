@@ -1320,10 +1320,10 @@
           <div class="arch-kpi-sub" data-i18n="ak1_sub">2,085 Kernels · Zero cuBLAS/cuDNN</div>
         </div>
         <div class="arch-kpi ak-peri">
-          <div class="arch-kpi-eyebrow" data-i18n="ak2_eye">20-SM · PREFILL NVFP4</div>
-          <div class="arch-kpi-val" style="color:var(--peri-deep);" data-i18n="ak2_val">646 TFLOPS</div>
-          <div class="arch-kpi-lbl" data-i18n="ak2_lbl">20/20 SM Dual-Stream · 16+4 Cluster</div>
-          <div class="arch-kpi-sub" data-i18n="ak2_sub">2-CTA Multicast · Online RHT-16</div>
+          <div class="arch-kpi-eyebrow" data-i18n="ak2_eye">20-SM TOPOLOGY · PREFILL NVFP4</div>
+          <div class="arch-kpi-val" style="color:var(--peri-deep);" data-i18n="ak2_val">20/20 SM Active</div>
+          <div class="arch-kpi-lbl" data-i18n="ak2_lbl">16+4 SM Dual-Stream · Fits 6+6+8 GPC</div>
+          <div class="arch-kpi-sub" data-i18n="ak2_sub">6.74 ms (7.2× BF16) · 2-CTA · RHT-16</div>
         </div>
         <div class="arch-kpi ak-clay">
           <div class="arch-kpi-eyebrow" data-i18n="ak3_eye">DENOISE NVFP4 · L2 + PDL</div>
@@ -1541,7 +1541,7 @@
         sec3_eyebrow: "03 · Blackwell SM110 Kernel Optimization &amp; Profiling",
         arch_title: "Native tcgen05 FP8 &amp; NVFP4 + Fused 3-Stage Graph &amp; L2/PDL",
         ak1_eye: "TCGEN05 · FUSED GRAPH", ak1_val: "0 Reg Spills", ak1_lbl: "3-Stage Single Graph · 0 B D2D", ak1_sub: "2,085 Kernels · Zero cuBLAS/cuDNN",
-        ak2_eye: "20-SM · PREFILL NVFP4", ak2_val: "646 TFLOPS", ak2_lbl: "20/20 SM Dual-Stream · 16+4 Cluster", ak2_sub: "2-CTA Multicast · Online RHT-16",
+        ak2_eye: "20-SM TOPOLOGY · PREFILL NVFP4", ak2_val: "20/20 SM Active", ak2_lbl: "16+4 SM Dual-Stream · Fits 6+6+8 GPC", ak2_sub: "6.74 ms (7.2× BF16) · 2-CTA · RHT-16",
         ak3_eye: "DENOISE NVFP4 · L2 + PDL", ak3_val: "−23.4% Synergy", ak3_lbl: "10-Step Graph · 12.10 → 9.27 ms", ak3_sub: "L2 −9.3% · PDL −12.6% · 12.8× BF16",
         stage_card_title: "Stage Latency &amp; Kernel Time Breakdown (MAXN)",
         stage_card_sub: '<div class="stage-sub-line"><strong>Stage Latency:</strong> Per-stage standalone benchmarks in stock MAXN (GPC 1.575 / EMC 4.266 GHz) with CUDA Graph, PDL &amp; L2 prefetch.</div><div class="stage-sub-line"><strong>Kernel Share:</strong> Same setup via NSYS (30-call median, Graph on, PDL &amp; L2 off; Prefill dual-stream uses concurrent wall span).</div>',
@@ -1577,7 +1577,7 @@
         sec3_eyebrow: "03 · Blackwell SM110 算子优化与性能剖析",
         arch_title: "原生 tcgen05 FP8/NVFP4 + 三阶段融合单图与跨算子 L2/PDL",
         ak1_eye: "TCGEN05 · 融合单图", ak1_val: "0 寄存器溢出", ak1_lbl: "三阶段融合单图 · 图内零 D2D", ak1_sub: "2,085 核 · 零 cuBLAS/cuDNN",
-        ak2_eye: "20-SM · PREFILL NVFP4", ak2_val: "646 TFLOPS", ak2_lbl: "20/20 SM 异构双流 · 16+4 簇", ak2_sub: "2-CTA 广播 · 在线 RHT-16",
+        ak2_eye: "20-SM 拓扑 · PREFILL NVFP4", ak2_val: "20/20 SM 满载", ak2_lbl: "16+4 SM 异构双流 · 适配 6+6+8 GPC", ak2_sub: "6.74 ms（7.2× BF16）· 2-CTA · RHT-16",
         ak3_eye: "DENOISE NVFP4 · L2 + PDL", ak3_val: "−23.4% 协同降延", ak3_lbl: "10 步单图 · 12.10 → 9.27 ms", ak3_sub: "L2 −9.3% · PDL −12.6% · 12.8× BF16",
         stage_card_title: "各阶段独立耗时与算子占比剖析（MAXN）",
         stage_card_sub: '<div class="stage-sub-line"><strong>各阶段独立耗时：</strong>Encode / Prefill / Denoise 独立实测（MAXN，GPC 1.575 / EMC 4.266 GHz），开启 CUDA Graph + PDL + L2 预取。</div><div class="stage-sub-line"><strong>算子占比：</strong>同环境 NSYS 30 次稳态中位数（开启 Graph，关闭 PDL 与 L2 预取以拆解算子耗时；Prefill 双流按并发窗口统计）。</div>',

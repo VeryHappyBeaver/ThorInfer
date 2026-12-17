@@ -86,7 +86,7 @@ Action fidelity compares 40 held-out LIBERO observations (10/suite, fixed determ
 ## SM110 Optimization Highlights
 
 - **Native `tcgen05` FP8 & NVFP4 + 3-Stage Fused Graph (`0 Reg Spills`)** — All 3 stages launch inside a single CUDA Graph (`2,085` kernels: `193 Encode + 241 Prefill + 1 Prepare + 1,650 Denoise`) with `0 B` in-graph cross-stage D2D copy and zero `cuBLAS` / `cuDNN` fallback (`0` register spills verified across all 37 NVFP4 & 34 FP8 cubins).
-- **20-SM Dual-Stream Prefill NVFP4 (`646 TFLOPS`)** — `16+4` SM dual-cluster on Jetson Thor's `6+6+8` GPC topology with 2-CTA multicast and online RHT-16 quantization (`Prefill`: `48.50 → 10.66 → 6.74 ms`, `7.2×` vs BF16).
+- **20-SM Dual-Stream Prefill NVFP4 (`20/20 SM Active`)** — `16+4` SM dual-cluster on Jetson Thor's `6+6+8` GPC topology with 2-CTA multicast and online RHT-16 quantization (`Prefill`: `48.50 → 10.66 → 6.74 ms`, `7.2×` vs BF16).
 - **Denoise NVFP4 Single Graph + Cross-Op L2/PDL (`−23.4% Synergy`)** — All 4 linear projections (`QKV / O / FC1 / FC2`) × 18 layers × 10 Euler steps in W4A4 NVFP4 with zero offline activation calibration (`12.10 → 9.27 ms`, L2 `−9.3%` + PDL `−12.6%`, `12.8×` vs BF16).
 
 ---

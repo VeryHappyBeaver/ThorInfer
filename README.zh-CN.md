@@ -86,7 +86,7 @@
 ## SM110 核心优化
 
 - **原生 `tcgen05` FP8 & NVFP4 + 三阶段融合单图（`0 寄存器溢出`）** — 三个阶段合入单张 CUDA Graph 发射（共 `2,085` 核：`193 Encode + 241 Prefill + 1 Prepare + 1,650 Denoise`），图内跨阶段 D2D 拷贝为 `0 B`，零 `cuBLAS` / `cuDNN` 回退（37 个 NVFP4 与 34 个 FP8 cubin 静态审计全量 0 溢出）。
-- **20-SM 异构双流 Prefill NVFP4（`646 TFLOPS`）** — `16+4` SM 异构双簇精确适配 Jetson Thor `6+6+8` GPC 拓扑，结合 2-CTA 广播与在线 RHT-16 量化（Prefill：`48.50 → 10.66 → 6.74 ms`，较 BF16 提速 `7.2×`）。
+- **20-SM 异构双流 Prefill NVFP4（`20/20 SM 满载`）** — `16+4` SM 异构双簇精确适配 Jetson Thor `6+6+8` GPC 拓扑，结合 2-CTA 广播与在线 RHT-16 量化（Prefill：`48.50 → 10.66 → 6.74 ms`，较 BF16 提速 `7.2×`）。
 - **Denoise NVFP4 单图 + 跨算子 L2/PDL（`−23.4% 协同降延`）** — 全部 4 个线性投影（`QKV / O / FC1 / FC2`）× 18 层 × 10 步 Euler 去噪全量切至 W4A4 NVFP4 且零离线激活校准（`12.10 → 9.27 ms`，L2 预取 `−9.3%` + PDL `−12.6%`，较 BF16 提速 `12.8×`）。
 
 ---
