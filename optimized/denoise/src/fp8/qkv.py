@@ -1,9 +1,9 @@
 # Modifications Copyright (c) 2026 JL Zhan.
 # Copyright (c) 2025 - 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: BSD-3-Clause
-# See ../../THIRD_PARTY_NOTICES.txt
+# See ../../../THIRD_PARTY_NOTICES.txt
 
-"""64-channel QKV+RoPE projection with 1-shuffle tail balance and W4 prefix KV prefetch."""
+"""64-channel FP8 QKV+RoPE projection with 1-shuffle tail balance and W4 prefix KV prefetch."""
 
 import cutlass
 from cutlass import Float32, Int32, Int64
@@ -11,34 +11,18 @@ import cutlass.cute as cute
 from cutlass._mlir.dialects import nvvm
 
 from optimized.denoise.src.constants import HEAD_DIM, QUERY_ROWS, SUFFIX_TOKENS
-from optimized.denoise.src.cute_utils import RN, bulk_prefetch_l2, make_fake_tensor_like
-from optimized.denoise.src.linear import LinearKernel
-
-
-@cute.jit
-def _encode_fp8(value, inv_scale):
-    encoded = cute.math.mul(value.to(Float32), inv_scale, rounding=RN)
-    return encoded.to(cutlass.Float8E4M3FN)
-
-
-@cute.jit
-def _rope_bf16_exact(val_lo, val_hi, factor, c, s, inv_scale):
-    a = cute.math.mul(val_lo, factor, rounding=RN).to(cutlass.BFloat16)
-    b = cute.math.mul(val_hi, factor, rounding=RN).to(cutlass.BFloat16)
-    af, bf = a.to(Float32), b.to(Float32)
-    ac = cute.math.mul(af, c, rounding=RN).to(cutlass.BFloat16).to(Float32)
-    # Use 0 - b to preserve signed-zero behavior.
-    negative_b = cute.math.sub(Float32(0.0), bf)
-    bs = cute.math.mul(negative_b, s, rounding=RN).to(cutlass.BFloat16).to(Float32)
-    bc = cute.math.mul(bf, c, rounding=RN).to(cutlass.BFloat16).to(Float32)
-    as_term = cute.math.mul(af, s, rounding=RN).to(cutlass.BFloat16).to(Float32)
-    lo = cute.math.add(ac, bs, rounding=RN).to(cutlass.BFloat16)
-    hi = cute.math.add(bc, as_term, rounding=RN).to(cutlass.BFloat16)
-    return _encode_fp8(lo, inv_scale), _encode_fp8(hi, inv_scale)
+from optimized.denoise.src.cute_utils import (
+    RN,
+    bulk_prefetch_l2,
+    encode_fp8,
+    make_fake_tensor_like,
+    rope_bf16_to_fp8,
+)
+from optimized.denoise.src.fp8.linear import LinearKernel
 
 
 class QKVKernel(LinearKernel):
-    """64-channel QKV+RoPE kernel (Grid=40, 2 CTA/SM, stages=3) parameterized by prefix layout."""
+    """64-channel FP8 QKV+RoPE kernel (Grid=40, 2 CTA/SM, stages=3) parameterized by prefix layout."""
 
     def __init__(self, pdl, *, prefix_tokens, kv_capacity, prefetch_k=True, prefetch_v=False):
         super().__init__(2560, 1024, tmem_load_type=cutlass.BFloat16, channel_tile=64, pdl=pdl)
@@ -106,15 +90,15 @@ class QKVKernel(LinearKernel):
                 channel, token = coords[th]
                 dim = (channel_tile % 4) * 32 + channel // 16 * 8 + channel % 8
                 if head < 8:
-                    lo_q, hi_q = _rope_bf16_exact(
-                        values[th], values[th + 2], factor, cv[th], sv[th], query_inv_quant_scale,
+                    lo_q, hi_q = rope_bf16_to_fp8(
+                        values[th], values[th + 2], factor, factor, cv[th], sv[th], query_inv_quant_scale,
                     )
                     dest = (head * SUFFIX_TOKENS + token) * HEAD_DIM + dim
                     query_fp8[dest] = lo_q
                     query_fp8[dest + 128] = hi_q
                 else:
-                    lo_q, hi_q = _rope_bf16_exact(
-                        values[th], values[th + 2], factor, cv[th], sv[th], key_inv_quant_scale,
+                    lo_q, hi_q = rope_bf16_to_fp8(
+                        values[th], values[th + 2], factor, factor, cv[th], sv[th], key_inv_quant_scale,
                     )
                     key_fp8[self.prefix_tokens + token, dim] = lo_q
                     key_fp8[self.prefix_tokens + token, dim + 128] = hi_q
@@ -130,15 +114,15 @@ class QKVKernel(LinearKernel):
                 tail_dim = (channel_tile % 4) * 32 + ch0 // 16 * 8 + ch0 % 8
                 tail_tok = 8 + quarter
                 if head < 8:
-                    lo_q, hi_q = _rope_bf16_exact(
-                        lo_tail, hi_tail, factor, cv[2], sv[2], query_inv_quant_scale,
+                    lo_q, hi_q = rope_bf16_to_fp8(
+                        lo_tail, hi_tail, factor, factor, cv[2], sv[2], query_inv_quant_scale,
                     )
                     dest = (head * SUFFIX_TOKENS + tail_tok) * HEAD_DIM + tail_dim
                     query_fp8[dest] = lo_q
                     query_fp8[dest + 128] = hi_q
                 else:
-                    lo_q, hi_q = _rope_bf16_exact(
-                        lo_tail, hi_tail, factor, cv[2], sv[2], key_inv_quant_scale,
+                    lo_q, hi_q = rope_bf16_to_fp8(
+                        lo_tail, hi_tail, factor, factor, cv[2], sv[2], key_inv_quant_scale,
                     )
                     key_fp8[self.prefix_tokens + tail_tok, tail_dim] = lo_q
                     key_fp8[self.prefix_tokens + tail_tok, tail_dim + 128] = hi_q
@@ -147,7 +131,7 @@ class QKVKernel(LinearKernel):
                 channel, token = coords[sub]
                 dim = (channel_tile - 36) * 64 + channel
                 v = cute.math.mul(values[sub], factor, rounding=RN).to(cutlass.BFloat16)
-                value_fp8[dim, self.prefix_tokens + token] = _encode_fp8(v, value_inv_quant_scale)
+                value_fp8[dim, self.prefix_tokens + token] = encode_fp8(v, value_inv_quant_scale)
             v_lo9 = cute.arch.shuffle_sync_op(values[5], 1, kind=nvvm.ShflKind.bfly)
             v_hi9 = cute.arch.shuffle_sync_op(values[7], 1, kind=nvvm.ShflKind.bfly)
             v_lo = values[4]
@@ -160,11 +144,11 @@ class QKVKernel(LinearKernel):
                 dim0 = (channel_tile - 36) * 64 + ch0
                 v0 = cute.math.mul(v_lo, factor, rounding=RN).to(cutlass.BFloat16)
                 v1 = cute.math.mul(v_hi, factor, rounding=RN).to(cutlass.BFloat16)
-                value_fp8[dim0, self.prefix_tokens + tail_tok] = _encode_fp8(v0, value_inv_quant_scale)
-                value_fp8[dim0 + 8, self.prefix_tokens + tail_tok] = _encode_fp8(v1, value_inv_quant_scale)
+                value_fp8[dim0, self.prefix_tokens + tail_tok] = encode_fp8(v0, value_inv_quant_scale)
+                value_fp8[dim0 + 8, self.prefix_tokens + tail_tok] = encode_fp8(v1, value_inv_quant_scale)
 
 
-_plans = {}
+_qkv_plans = {}
 
 
 def project_qkv_rope(
@@ -174,7 +158,7 @@ def project_qkv_rope(
 ):
     """Write Q8[80,256] and suffix KV8 into positions prefix_tokens:prefix_tokens+10 of joint buffers."""
     cache = (prefix_tokens, kv_capacity, prefetch_k, prefetch_v, x.device, pdl)
-    if cache not in _plans:
+    if cache not in _qkv_plans:
         epilogue_args = (
             make_fake_tensor_like(accum_dequant_scale, Float32),
             make_fake_tensor_like(cos, cutlass.BFloat16),
@@ -191,14 +175,14 @@ def project_qkv_rope(
             make_fake_tensor_like(query_fp8, cutlass.Float8E4M3FN),
             cute.runtime.make_fake_stream(use_tvm_ffi_env_stream=True), epilogue_args,
         ]
-        _plans[cache] = cute.compile(
+        _qkv_plans[cache] = cute.compile(
             QKVKernel(
                 pdl, prefix_tokens=prefix_tokens, kv_capacity=kv_capacity,
                 prefetch_k=prefetch_k, prefetch_v=prefetch_v,
             ),
             *args, options="--enable-tvm-ffi",
         )
-    _plans[cache](
+    _qkv_plans[cache](
         x, weight, query_fp8,
         (accum_dequant_scale, cos, sin, q_quant_inv_scale, k_quant_inv_scale, v_quant_inv_scale,
          key_fp8, value_fp8),

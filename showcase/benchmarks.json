@@ -1,9 +1,10 @@
 {
-  "schema_version": "1.2",
+  "schema_version": "1.3",
   "project": "ThorInfer",
   "release_plan": {
-    "v1.0": "Hardware-native SM110 FP8 runtime for pi0.5 on Jetson AGX Thor: 3-Image parity and 2-Image zero-padding-pruned pipelines",
-    "next": "SM110 NVFP4 quantization and broader VLA / multi-camera model support"
+    "v1.0": "Hardware-native SM110 FP8 runtime for pi0.5 on Jetson AGX Thor: 3-Image parity and 2-Image zero-padding-pruned pipelines (3.42 GiB prepacked FP8 weights)",
+    "v1.1": "Hardware-native SM110 FP8+NVFP4 W4A4 runtime (Prefill FFN + Denoise 18L all-4-proj), 3-stage zero-copy fused CUDA Graph (2,085 kernels, 0 B in-graph D2D), 2.60 GiB prepacked NVFP4 weights, and parallel multi-worker LIBERO evaluation",
+    "next": "Feature-complete for pi0.5 (pi05_libero) on Jetson AGX Thor; community extensions welcome (real-robot ALOHA/SO-101, ROS 2 / dora-rs, multi-camera VLA)"
   },
   "hardware": {
     "device": "NVIDIA Jetson AGX Thor",
@@ -24,7 +25,8 @@
         "emc_ghz": 4.266,
         "sm_count": 20,
         "cpu_cores": 14,
-        "cpu_ghz": 2.601
+        "cpu_ghz": 2.601,
+        "nvd_ghz": 1.692
       }
     }
   },
@@ -41,8 +43,34 @@
     "heldout_eval_cases": 40,
     "noise_base_seed": 7
   },
+  "weight_packs": {
+    "repo_id": "VeryHappyBeaver/ThorInfer-pi05-libero",
+    "sha256_entries": 27,
+    "packs": {
+      "nvfp4": {
+        "size_gib": 2.6,
+        "description": "Prepacked SM110 FP8+NVFP4 stage weights + tokenizer + assets"
+      },
+      "fast": {
+        "size_gib": 3.42,
+        "description": "Prepacked SM110 FP8 stage weights + tokenizer + assets (v1.0 compatible)"
+      },
+      "all": {
+        "size_gib": 4.63,
+        "description": "Both FP8 and FP8+NVFP4 packed stage weights + tokenizer + assets"
+      },
+      "full": {
+        "size_gib": 11.41,
+        "description": "All packed weights + PyTorch BF16 reference + stage-test fixtures"
+      },
+      "fixtures": {
+        "size_mib": 42,
+        "description": "task_00 stage-test reference fixtures"
+      }
+    }
+  },
   "latency": {
-    "measurement_note": "scripts/infer_latency.py on dataset/pi05_libero/libero_spatial/task_00/observation.npz in stock MAXN (ID 0: 20 SM / 1.575 GHz GPC / 4.266 GHz EMC / 14 CPU @ 2.601 GHz; serial runs with 20 s cooldown; policy_e2e warmup=50, iterations=200; model breakdown warmup=10, iterations=50). All backends measured at the same v1.0 release revision.",
+    "measurement_note": "Local PyTorch BF16 and ThorInfer measurements collected via scripts/infer_latency.py on dataset/pi05_libero/libero_spatial/task_00/observation.npz in stock MAXN (ID 0: 20 SM / 1.575 GHz GPC / 1.692 GHz NVD / 4.266 GHz EMC / 14 CPU @ 2.601 GHz; 0 clock dips across 302 samples; single-session serial runs with 20 s cooldown; policy_e2e warmup=50, iterations=200; model breakdown warmup=10, iterations=50; FUSED_GRAPH=1, PDL=1, L2_PREFETCH=1). NVIDIA TensorRT FP8 (~54 ms / ~53 ms) and NVIDIA TensorRT FP8+NVFP4 (48.84 ms / 48.08 ms) are cited directly from the official NVIDIA Jetson AI Lab openpi_on_thor MAXN benchmark (JetPack 7.2, pi05_libero, action_horizon=10). Speedups compare matched precision.",
     "backends": [
       {
         "id": "baseline_eager",
@@ -50,15 +78,16 @@
         "label_zh": "PyTorch BF16 (eager)",
         "short_label": "PyTorch BF16\n(eager)",
         "category": "baseline",
+        "precision": "bf16",
         "camera_views": 3,
         "status": "verified",
         "source": "local",
-        "maxn_e2e_ms": 240.044,
-        "maxn_model_ms": 236.438,
+        "maxn_e2e_ms": 243.457,
+        "maxn_model_ms": 239.265,
         "maxn_e2e_stats": {
-          "p50": 240.114,
-          "p95": 242.738,
-          "std": 1.979
+          "p50": 243.199,
+          "p95": 247.193,
+          "std": 2.116
         }
       },
       {
@@ -67,46 +96,47 @@
         "label_zh": "PyTorch BF16 (torch.compile)",
         "short_label": "PyTorch BF16\n(compile)",
         "category": "baseline",
+        "precision": "bf16",
         "camera_views": 3,
         "status": "verified",
         "source": "local",
-        "maxn_e2e_ms": 128.298,
-        "maxn_model_ms": 124.313,
+        "maxn_e2e_ms": 130.999,
+        "maxn_model_ms": 126.602,
         "maxn_e2e_stats": {
-          "p50": 128.062,
-          "p95": 129.641,
-          "std": 0.668
+          "p50": 130.826,
+          "p95": 132.565,
+          "std": 0.701
         }
       },
       {
         "id": "nvidia_trt_fp8",
-        "label_en": "NVIDIA TensorRT FP8",
-        "label_zh": "NVIDIA TensorRT FP8",
+        "label_en": "NVIDIA TRT FP8",
+        "label_zh": "NVIDIA TRT FP8",
         "short_label": "NVIDIA\nTRT FP8",
         "category": "nvidia",
+        "precision": "fp8",
         "camera_views": 3,
-        "status": "verified",
-        "source": "local",
-        "maxn_e2e_ms": 52.13,
-        "maxn_model_ms": 51.3,
-        "maxn_e2e_stats": {
-          "p50": 52.103,
-          "p95": 52.677,
-          "std": 0.335
-        }
+        "status": "reference",
+        "source": "nvidia_jetson_ai_lab",
+        "reference_url": "https://www.jetson-ai-lab.com/tutorials/openpi_on_thor/#performance",
+        "maxn_e2e_ms": 54.0,
+        "maxn_model_ms": 53.0,
+        "reported_note": "~54 ms total / ~53 ms model (NVIDIA Jetson AI Lab official MAXN table)"
       },
       {
         "id": "nvidia_trt_fp8_nvfp4_ref",
-        "label_en": "NVIDIA TRT FP8+NVFP4 (reported)",
-        "label_zh": "NVIDIA TRT FP8+NVFP4 (官方报告)",
-        "short_label": "NVIDIA TRT\nFP8+NVFP4*",
+        "label_en": "NVIDIA TRT FP8+NVFP4",
+        "label_zh": "NVIDIA TRT FP8+NVFP4",
+        "short_label": "NVIDIA TRT\nFP8+NVFP4",
         "category": "nvidia_ref",
+        "precision": "fp8+nvfp4",
         "camera_views": 3,
         "status": "reference",
         "source": "nvidia_jetson_ai_lab",
         "reference_url": "https://www.jetson-ai-lab.com/tutorials/openpi_on_thor/#performance",
         "maxn_e2e_ms": 48.84,
-        "maxn_model_ms": 48.08
+        "maxn_model_ms": 48.08,
+        "reported_note": "48.84 ± 0.16 ms total / 48.08 ± 0.11 ms model (~49 / ~48 ms in summary table, NVIDIA Jetson AI Lab MAXN)"
       },
       {
         "id": "ours_fp8_3cam",
@@ -114,15 +144,16 @@
         "label_zh": "ThorInfer FP8（三路图像）",
         "short_label": "ThorInfer FP8\n(3-Image)",
         "category": "ours_fp8_3cam",
+        "precision": "fp8",
         "camera_views": 3,
         "status": "verified",
         "source": "local",
-        "maxn_e2e_ms": 32.158,
-        "maxn_model_ms": 31.65,
+        "maxn_e2e_ms": 32.501,
+        "maxn_model_ms": 31.768,
         "maxn_e2e_stats": {
-          "p50": 32.054,
-          "p95": 32.716,
-          "std": 0.533
+          "p50": 32.239,
+          "p95": 34.407,
+          "std": 0.74
         }
       },
       {
@@ -131,20 +162,57 @@
         "label_zh": "ThorInfer FP8（双路图像）",
         "short_label": "ThorInfer FP8\n(2-Image)",
         "category": "ours_fp8_2cam",
+        "precision": "fp8",
         "camera_views": 2,
         "status": "verified",
         "source": "local",
-        "maxn_e2e_ms": 27.793,
-        "maxn_model_ms": 27.158,
+        "maxn_e2e_ms": 27.87,
+        "maxn_model_ms": 27.362,
         "maxn_e2e_stats": {
-          "p50": 27.638,
-          "p95": 29.6,
-          "std": 0.666
+          "p50": 27.777,
+          "p95": 28.19,
+          "std": 0.44
+        }
+      },
+      {
+        "id": "ours_nvfp4_3cam",
+        "label_en": "ThorInfer FP8+NVFP4 (3-Image)",
+        "label_zh": "ThorInfer FP8+NVFP4（三路图像）",
+        "short_label": "ThorInfer NVFP4\n(3-Image)",
+        "category": "ours_nvfp4_3cam",
+        "precision": "fp8+nvfp4",
+        "camera_views": 3,
+        "status": "verified",
+        "source": "local",
+        "maxn_e2e_ms": 23.638,
+        "maxn_model_ms": 22.727,
+        "maxn_e2e_stats": {
+          "p50": 24.522,
+          "p95": 25.015,
+          "std": 1.323
+        }
+      },
+      {
+        "id": "ours_nvfp4_2cam",
+        "label_en": "ThorInfer FP8+NVFP4 (2-Image)",
+        "label_zh": "ThorInfer FP8+NVFP4（双路图像）",
+        "short_label": "ThorInfer NVFP4\n(2-Image)",
+        "category": "ours_nvfp4_2cam",
+        "precision": "fp8+nvfp4",
+        "camera_views": 2,
+        "status": "verified",
+        "source": "local",
+        "maxn_e2e_ms": 19.002,
+        "maxn_model_ms": 18.291,
+        "maxn_e2e_stats": {
+          "p50": 18.955,
+          "p95": 19.202,
+          "std": 0.154
         }
       }
     ],
     "model_latency_breakdown": {
-      "measurement_note": "optimized.model_latency in stock MAXN (model_total: warmup=50, iterations=200; synchronized 4-stage breakdown: warmup=10, iterations=50).",
+      "measurement_note": "optimized.model_latency in stock MAXN (model_total with FUSED_GRAPH=1: warmup=50, iterations=200; synchronized 4-stage breakdown: warmup=10, iterations=50).",
       "ours_fp8_3cam_maxn_ms": {
         "total": 31.553,
         "prepare": 0.059,
@@ -158,11 +226,37 @@
         "encode": 2.535,
         "prefill": 10.784,
         "denoise": 13.948
+      },
+      "ours_nvfp4_3cam_maxn_ms": {
+        "total": 22.491,
+        "total_p50": 21.482,
+        "prepare": 0.069,
+        "encode": 3.087,
+        "prefill": 10.46,
+        "denoise": 9.523,
+        "breakdown_total": 23.14
+      },
+      "ours_nvfp4_2cam_maxn_ms": {
+        "total": 18.301,
+        "total_p50": 18.288,
+        "prepare": 0.063,
+        "encode": 2.56,
+        "prefill": 6.781,
+        "denoise": 9.251,
+        "breakdown_total": 18.655
       }
     }
   },
   "action_fidelity": {
-    "measurement_note": "scripts/eval_cosine.py across 40 held-out LIBERO observations (10 per suite) against PyTorch BF16 eager with identical deterministic noise (seed=7 + sha256(case_id)). Both FP8 backends use the exact same 32-frame physical-intelligence/libero calibration subset.",
+    "measurement_note": "scripts/eval_cosine.py across 40 held-out LIBERO observations (10 per suite) against PyTorch BF16 eager with identical deterministic noise (seed=7 + sha256(case_id)). ThorInfer FP8 and Prefill NVFP4 share the exact same 32-frame physical-intelligence/libero calibration subset; Denoise NVFP4 linear projections use zero offline activation calibration (online RHT-16 + dynamic per-token scaling). NVIDIA Jetson AI Lab official tutorial reports cosine ≈ 0.9995 for TRT FP8 and ≈ 0.99 (single-case compare sample 0.9946) for TRT FP8+NVFP4.",
+    "nvidia_official_reference": {
+      "source": "nvidia_jetson_ai_lab",
+      "reference_url": "https://www.jetson-ai-lab.com/tutorials/openpi_on_thor/#performance",
+      "trt_fp8_cosine_approx": 0.9995,
+      "trt_fp8_label": "≈ 0.9995 (official tutorial)",
+      "trt_fp8_nvfp4_cosine_sample": 0.9946,
+      "trt_fp8_nvfp4_label": "≈ 0.99 (sample 0.9946, official tutorial)"
+    },
     "two_cam_pytorch_ref": {
       "mean_cosine": 0.999998,
       "min_cosine": 0.999989,
@@ -194,34 +288,18 @@
     ],
     "backends": [
       {
-        "id": "nvidia_trt_fp8",
-        "label_en": "NVIDIA TensorRT FP8",
-        "label_zh": "NVIDIA TensorRT FP8",
-        "category": "nvidia",
-        "status": "verified",
-        "mean_cosine": 0.999715,
-        "min_cosine": 0.999372,
-        "min_cosine_case": "libero_goal/task_04",
-        "mean_max_abs": 0.038936,
-        "worst_max_abs": 0.052991,
-        "suites": {
-          "libero_spatial": 0.999754,
-          "libero_object": 0.999681,
-          "libero_goal": 0.999712,
-          "libero_10": 0.999712
-        }
-      },
-      {
         "id": "ours_fp8_3cam",
         "label_en": "ThorInfer FP8 (3-Image)",
         "label_zh": "ThorInfer FP8（三路图像）",
         "category": "ours_fp8_3cam",
+        "precision": "fp8",
         "status": "verified",
         "mean_cosine": 0.999958,
         "min_cosine": 0.999791,
         "min_cosine_case": "libero_goal/task_04",
         "mean_max_abs": 0.014803,
         "worst_max_abs": 0.033303,
+        "worst_max_abs_case": "libero_goal/task_04",
         "suites": {
           "libero_spatial": 0.999971,
           "libero_object": 0.999969,
@@ -234,23 +312,85 @@
         "label_en": "ThorInfer FP8 (2-Image)",
         "label_zh": "ThorInfer FP8（双路图像）",
         "category": "ours_fp8_2cam",
+        "precision": "fp8",
         "status": "verified",
         "mean_cosine": 0.999957,
         "min_cosine": 0.999793,
         "min_cosine_case": "libero_goal/task_04",
-        "mean_max_abs": 0.014458,
+        "mean_max_abs": 0.014391,
         "worst_max_abs": 0.033381,
+        "worst_max_abs_case": "libero_goal/task_04",
         "suites": {
           "libero_spatial": 0.999967,
           "libero_object": 0.999969,
           "libero_goal": 0.999944,
           "libero_10": 0.999946
+        },
+        "vs_two_cam_pytorch_ref": {
+          "mean_cosine": 0.999957,
+          "min_cosine": 0.999791,
+          "mean_max_abs": 0.014613
+        }
+      },
+      {
+        "id": "ours_nvfp4_3cam",
+        "label_en": "ThorInfer FP8+NVFP4 (3-Image)",
+        "label_zh": "ThorInfer FP8+NVFP4（三路图像）",
+        "category": "ours_nvfp4_3cam",
+        "precision": "fp8+nvfp4",
+        "status": "verified",
+        "mean_cosine": 0.999776,
+        "min_cosine": 0.999281,
+        "min_cosine_case": "libero_spatial/task_08",
+        "mean_max_abs": 0.029706,
+        "worst_max_abs": 0.051376,
+        "worst_max_abs_case": "libero_spatial/task_08",
+        "suites": {
+          "libero_spatial": 0.999768,
+          "libero_object": 0.999814,
+          "libero_goal": 0.999811,
+          "libero_10": 0.999713
+        }
+      },
+      {
+        "id": "ours_nvfp4_2cam",
+        "label_en": "ThorInfer FP8+NVFP4 (2-Image)",
+        "label_zh": "ThorInfer FP8+NVFP4（双路图像）",
+        "category": "ours_nvfp4_2cam",
+        "precision": "fp8+nvfp4",
+        "status": "verified",
+        "mean_cosine": 0.999754,
+        "min_cosine": 0.999325,
+        "min_cosine_case": "libero_spatial/task_08",
+        "mean_max_abs": 0.031056,
+        "worst_max_abs": 0.053751,
+        "worst_max_abs_case": "libero_object/task_01",
+        "suites": {
+          "libero_spatial": 0.999765,
+          "libero_object": 0.999755,
+          "libero_goal": 0.999821,
+          "libero_10": 0.999673
+        },
+        "vs_two_cam_pytorch_ref": {
+          "mean_cosine": 0.999757,
+          "min_cosine": 0.999342,
+          "mean_max_abs": 0.031029
         }
       }
     ]
   },
   "stage_profiling_maxn": {
-    "measurement_note": "Standalone per-stage timing on Jetson AGX Thor in stock MAXN (ID 0: 20 SM / GPC 1.575 GHz / EMC 4.266 GHz / 14 CPU @ 2.601 GHz; CUDA Graph on, PDL=1, L2_PREFETCH=1, L2 flushed, warmup=10, iterations=50). Kernel share breakdown from NSYS CUDA Graph node tracing (CUDA Graph on, PDL=0, L2_PREFETCH=0, 30 steady-state calls median; Prefill dual-stream concurrent Main/Side ops use true concurrent wall span [min(start), max(end)]).",
+    "measurement_note": "Standalone per-stage timing on Jetson AGX Thor in stock MAXN (ID 0: 20 SM / GPC 1.575 GHz / EMC 4.266 GHz / 14 CPU @ 2.601 GHz; CUDA Graph on, PDL=1, L2_PREFETCH=1, L2 flushed, warmup=10, iterations=50). Kernel share breakdown from NSYS CUDA Graph node tracing (CUDA Graph on, PDL=0, L2_PREFETCH=0, 30 steady-state calls median, 0 clock dips; Prefill dual-stream concurrent Main/Side ops use true concurrent wall span [min(start), max(end)]). Fused 3-stage CUDA Graph verified via NSYS with FUSED_GRAPH=1, PDL=1, L2_PREFETCH=1.",
+    "fused_graph_maxn": {
+      "in_graph_kernels_nvfp4": 2085,
+      "stage_kernel_composition_nvfp4": "193 Encode + 241 Prefill + 1 Prepare + 1,650 Denoise",
+      "unique_graph_ids_per_iter": 1,
+      "in_graph_d2d_bytes": 0,
+      "nvfp4_3cam_graph_span_median_ms": 21.501,
+      "nvfp4_3cam_graph_span_mean_ms": 22.4,
+      "nvfp4_2cam_graph_span_median_ms": 18.427,
+      "nvfp4_2cam_graph_span_mean_ms": 18.435
+    },
     "stages": [
       {
         "id": "encode",
@@ -290,6 +430,62 @@
           }
         ],
         "kernel_breakdown_2cam_ms": [
+          {
+            "group": "FFN (FC1+FC2)",
+            "ms": 1.268
+          },
+          {
+            "group": "QKV + O Proj",
+            "ms": 0.793
+          },
+          {
+            "group": "Attention",
+            "ms": 0.294
+          },
+          {
+            "group": "Norm + Quant",
+            "ms": 0.202
+          },
+          {
+            "group": "Patch / Other",
+            "ms": 0.028
+          }
+        ],
+        "nvfp4_stage_precision": "fp8",
+        "reference_bf16_nvfp4_run_ms": 24.713,
+        "reference_bf16_nvfp4_run_2cam_ms": 16.605,
+        "ours_nvfp4_3cam_ms": 3.021,
+        "ours_nvfp4_2cam_ms": 2.563,
+        "ref_cosine_nvfp4_3cam": 0.999989,
+        "ref_cosine_nvfp4_2cam": 0.999989,
+        "graph_kernels_nvfp4": 193,
+        "nsys_total_nvfp4_ms": 2.886,
+        "nsys_total_nvfp4_2cam_ms": 2.585,
+        "highlights_nvfp4": "Kept in FP8 (SigLIP 27L) to protect visual fidelity: 2-CTA Cluster full-X residency + 3-way W multicast (3.02 ms, 8.18x vs BF16)",
+        "highlights_nvfp4_img2": "Kept in FP8 (SigLIP 27L): 20-SM 2-CTA QKV/O + 1-CTA FC2 2-way W multicast (2.56 ms, 6.48x vs BF16)",
+        "kernel_breakdown_nvfp4_ms": [
+          {
+            "group": "FFN (FC1+FC2)",
+            "ms": 1.335
+          },
+          {
+            "group": "QKV + O Proj",
+            "ms": 0.849
+          },
+          {
+            "group": "Attention",
+            "ms": 0.389
+          },
+          {
+            "group": "Norm + Quant",
+            "ms": 0.274
+          },
+          {
+            "group": "Patch / Other",
+            "ms": 0.039
+          }
+        ],
+        "kernel_breakdown_nvfp4_2cam_ms": [
           {
             "group": "FFN (FC1+FC2)",
             "ms": 1.268
@@ -370,6 +566,64 @@
             "group": "RoPE / Other",
             "ms": 0.173
           }
+        ],
+        "nvfp4_stage_precision": "fp8+nvfp4",
+        "reference_bf16_nvfp4_run_ms": 72.405,
+        "reference_bf16_nvfp4_run_2cam_ms": 49.23,
+        "ours_nvfp4_3cam_ms": 10.292,
+        "ours_nvfp4_2cam_ms": 6.744,
+        "ref_cosine_nvfp4_3cam": 0.999909,
+        "ref_cosine_nvfp4_2cam": 0.999925,
+        "graph_kernels_nvfp4": 241,
+        "nsys_total_nvfp4_ms": 9.033,
+        "nsys_total_nvfp4_2cam_ms": 6.687,
+        "nsys_span_median_nvfp4_ms": 9.039,
+        "nsys_span_median_nvfp4_2cam_ms": 6.704,
+        "highlights_nvfp4": "FFN FC1/FC2 W4A4 NVFP4 16+4 SM dual-stream (561.1 / 645.9 TFLOPS concurrent) + online RHT-16 + CCTL.E.RML2 + FP8 Attn (10.29 ms, 7.04x vs BF16)",
+        "highlights_nvfp4_img2": "FFN FC1/FC2 W4A4 NVFP4 dual-stream (2,3,1)x3+(2,1,1)x1 + PTX 9.1 F2FP quant + FP8 Attn (6.74 ms, 7.30x vs BF16)",
+        "kernel_breakdown_nvfp4_ms": [
+          {
+            "group": "FFN (FC1+FC2)",
+            "ms": 6.011
+          },
+          {
+            "group": "QKV + O Proj",
+            "ms": 1.111
+          },
+          {
+            "group": "Attention",
+            "ms": 0.649
+          },
+          {
+            "group": "Norm + Quant",
+            "ms": 1.017
+          },
+          {
+            "group": "RoPE / Other",
+            "ms": 0.245
+          }
+        ],
+        "kernel_breakdown_nvfp4_2cam_ms": [
+          {
+            "group": "FFN (FC1+FC2)",
+            "ms": 4.544
+          },
+          {
+            "group": "QKV + O Proj",
+            "ms": 0.877
+          },
+          {
+            "group": "Attention",
+            "ms": 0.365
+          },
+          {
+            "group": "Norm + Quant",
+            "ms": 0.769
+          },
+          {
+            "group": "RoPE / Other",
+            "ms": 0.132
+          }
         ]
       },
       {
@@ -430,12 +684,70 @@
             "group": "Action / Euler",
             "ms": 0.075
           }
+        ],
+        "nvfp4_stage_precision": "nvfp4",
+        "reference_bf16_nvfp4_run_ms": 117.53,
+        "reference_bf16_nvfp4_run_2cam_ms": 117.131,
+        "ours_nvfp4_3cam_ms": 9.44,
+        "ours_nvfp4_2cam_ms": 9.266,
+        "ref_cosine_nvfp4_3cam": 0.999877,
+        "ref_cosine_nvfp4_2cam": 0.999879,
+        "graph_kernels_nvfp4": 1650,
+        "nsys_total_nvfp4_ms": 12.3,
+        "nsys_total_nvfp4_2cam_ms": 12.115,
+        "nsys_span_median_nvfp4_ms": 12.412,
+        "nsys_span_median_nvfp4_2cam_ms": 12.207,
+        "highlights_nvfp4": "All-4-proj (QKV/O/FC1/FC2) x 18L W4A4 NVFP4 (zero offline act calib, online RHT-16) + Single-Graph 1,650 kernels + PDL/L2 (-23.12% vs base, 12.45x vs BF16)",
+        "highlights_nvfp4_img2": "Unified 2/3-Image NVFP4 10-step Graph (KV_SPLITS=3) + PDL/L2 (-23.37% vs base, 9.27 ms, 12.64x vs BF16)",
+        "kernel_breakdown_nvfp4_ms": [
+          {
+            "group": "FFN (FC1+FC2)",
+            "ms": 5.827
+          },
+          {
+            "group": "QKV + O Proj",
+            "ms": 2.877
+          },
+          {
+            "group": "Attention",
+            "ms": 1.805
+          },
+          {
+            "group": "Norm + Quant",
+            "ms": 1.715
+          },
+          {
+            "group": "Action / Euler",
+            "ms": 0.076
+          }
+        ],
+        "kernel_breakdown_nvfp4_2cam_ms": [
+          {
+            "group": "FFN (FC1+FC2)",
+            "ms": 5.834
+          },
+          {
+            "group": "QKV + O Proj",
+            "ms": 2.845
+          },
+          {
+            "group": "Attention",
+            "ms": 1.645
+          },
+          {
+            "group": "Norm + Quant",
+            "ms": 1.715
+          },
+          {
+            "group": "Action / Euler",
+            "ms": 0.076
+          }
         ]
       }
     ]
   },
   "hardware_telemetry_maxn": {
-    "measurement_note": "NCU + NSYS + controlled 4-way Denoise ablation collected on Jetson AGX Thor in stock MAXN (ID 0: GPC 1.575 GHz / EMC 4.266 GHz).",
+    "measurement_note": "NCU + NSYS + controlled 4-way Denoise ablation + FUSED_GRAPH ablation + static cuobjdump spill audit collected on Jetson AGX Thor in stock MAXN (ID 0: GPC 1.575 GHz / EMC 4.266 GHz, 0 clock dips).",
     "prefill_fc1_3view": {
       "main_16sm": {
         "sm_count": 16,
@@ -511,6 +823,396 @@
         "both_delta_ms": -1.734,
         "both_delta_pct": -11.1
       }
+    },
+    "prefill_nvfp4_3view": {
+      "fc1": {
+        "main_16sm": {
+          "sm_count": 16,
+          "calls": 17,
+          "us": 233.81,
+          "whole_gpu_tensor_pct": 46.33,
+          "active_sm_tensor_pct": 57.91,
+          "active_sm_tmem_pct": 66.54,
+          "l2_hit_pct": 77.31,
+          "regs": 59,
+          "gop": 111.669,
+          "local_ld_st": [
+            0,
+            0
+          ]
+        },
+        "side_4sm": {
+          "sm_count": 4,
+          "calls": 17,
+          "us": 184.43,
+          "whole_gpu_tensor_pct": 13.54,
+          "active_sm_tensor_pct": 67.71,
+          "active_sm_tmem_pct": 75.05,
+          "l2_hit_pct": 87.29,
+          "regs": 59,
+          "gop": 25.77,
+          "local_ld_st": [
+            0,
+            0
+          ]
+        },
+        "concurrent": {
+          "total_gop": 137.439,
+          "nsys_wall_median_us": 244.944,
+          "nsys_wall_mean_us": 266.673,
+          "achieved_nvfp4_tflops_median": 561.1,
+          "achieved_nvfp4_tflops_mean": 515.38,
+          "dense_fp4_peak_tflops": 1032.2,
+          "pct_of_peak_median": 54.36,
+          "pct_of_peak_mean": 49.93,
+          "vs_fp8_300_3_tflops_median": 1.87
+        }
+      },
+      "fc2": {
+        "main_16sm": {
+          "sm_count": 16,
+          "calls": 17,
+          "us": 110.7,
+          "whole_gpu_tensor_pct": 48.64,
+          "active_sm_tensor_pct": 60.8,
+          "active_sm_tmem_pct": 65.33,
+          "l2_hit_pct": 83.59,
+          "regs": 56,
+          "gop": 55.298,
+          "local_ld_st": [
+            0,
+            0
+          ]
+        },
+        "side_4sm": {
+          "sm_count": 4,
+          "calls": 17,
+          "us": 85.52,
+          "whole_gpu_tensor_pct": 15.24,
+          "active_sm_tensor_pct": 76.19,
+          "active_sm_tmem_pct": 79.02,
+          "l2_hit_pct": 88.25,
+          "regs": 56,
+          "gop": 13.422,
+          "local_ld_st": [
+            0,
+            0
+          ]
+        },
+        "concurrent": {
+          "total_gop": 68.72,
+          "nsys_wall_median_us": 106.4,
+          "nsys_wall_mean_us": 113.643,
+          "achieved_nvfp4_tflops_median": 645.86,
+          "achieved_nvfp4_tflops_mean": 604.7,
+          "dense_fp4_peak_tflops": 1032.2,
+          "pct_of_peak_median": 62.57,
+          "pct_of_peak_mean": 58.58,
+          "vs_fp8_300_3_tflops_median": 2.15
+        }
+      }
+    },
+    "denoise_nvfp4_l2_prefetch_ncu_3view": {
+      "l2_prefetch_0": {
+        "QKV": {
+          "calls": 180,
+          "us": 10.157,
+          "l2_hit_pct": 20.05,
+          "l2_miss_mib": 1.416,
+          "regs": 54,
+          "local_ld_st": [
+            0,
+            0
+          ]
+        },
+        "O": {
+          "calls": 180,
+          "us": 8.832,
+          "l2_hit_pct": 19.58,
+          "l2_miss_mib": 1.131,
+          "regs": 40,
+          "local_ld_st": [
+            0,
+            0
+          ]
+        },
+        "FC1": {
+          "calls": 180,
+          "us": 22.419,
+          "l2_hit_pct": 13.2,
+          "l2_miss_mib": 4.531,
+          "regs": 50,
+          "local_ld_st": [
+            0,
+            0
+          ]
+        },
+        "FC2": {
+          "calls": 180,
+          "us": 13.578,
+          "l2_hit_pct": 18.81,
+          "l2_miss_mib": 2.256,
+          "regs": 40,
+          "local_ld_st": [
+            0,
+            0
+          ]
+        }
+      },
+      "l2_prefetch_1": {
+        "QKV": {
+          "calls": 180,
+          "us": 7.635,
+          "l2_hit_pct": 51.31,
+          "l2_miss_mib": 0.749,
+          "regs": 54,
+          "local_ld_st": [
+            0,
+            0
+          ]
+        },
+        "O": {
+          "calls": 180,
+          "us": 6.132,
+          "l2_hit_pct": 76.15,
+          "l2_miss_mib": 0.327,
+          "regs": 40,
+          "local_ld_st": [
+            0,
+            0
+          ]
+        },
+        "FC1": {
+          "calls": 180,
+          "us": 15.467,
+          "l2_hit_pct": 48.22,
+          "l2_miss_mib": 2.744,
+          "regs": 50,
+          "local_ld_st": [
+            0,
+            0
+          ]
+        },
+        "FC2": {
+          "calls": 180,
+          "us": 13.674,
+          "l2_hit_pct": 18.98,
+          "l2_miss_mib": 2.256,
+          "regs": 40,
+          "local_ld_st": [
+            0,
+            0
+          ]
+        }
+      },
+      "deltas": {
+        "QKV": {
+          "us_delta_pct": -24.83,
+          "miss_delta_pct": -47.1,
+          "l2_hit_ratio": 2.56
+        },
+        "O": {
+          "us_delta_pct": -30.57,
+          "miss_delta_pct": -71.09,
+          "l2_hit_ratio": 3.89
+        },
+        "FC1": {
+          "us_delta_pct": -31.01,
+          "miss_delta_pct": -39.44,
+          "l2_hit_ratio": 3.65
+        },
+        "FC2": {
+          "us_delta_pct": 0.71,
+          "miss_delta_pct": 0.0,
+          "l2_hit_ratio": 1.01
+        }
+      }
+    },
+    "denoise_nvfp4_ablation_4way": {
+      "3view": {
+        "base_ms": 12.286,
+        "l2_only_ms": 11.042,
+        "pdl_only_ms": 10.782,
+        "both_ms": 9.445,
+        "ref_bf16_ms": 117.789,
+        "speedup_both": 12.47,
+        "l2_delta_ms": -1.244,
+        "l2_delta_pct": -10.13,
+        "pdl_delta_ms": -1.504,
+        "pdl_delta_pct": -12.24,
+        "both_delta_ms": -2.841,
+        "both_delta_pct": -23.12,
+        "pdl_marginal_on_l2_ms": -1.597,
+        "pdl_marginal_on_l2_pct": -14.46
+      },
+      "2view": {
+        "base_ms": 12.097,
+        "l2_only_ms": 10.97,
+        "pdl_only_ms": 10.579,
+        "both_ms": 9.27,
+        "ref_bf16_ms": 119.293,
+        "speedup_both": 12.87,
+        "l2_delta_ms": -1.127,
+        "l2_delta_pct": -9.32,
+        "pdl_delta_ms": -1.518,
+        "pdl_delta_pct": -12.55,
+        "both_delta_ms": -2.827,
+        "both_delta_pct": -23.37,
+        "pdl_marginal_on_l2_ms": -1.7,
+        "pdl_marginal_on_l2_pct": -15.5
+      }
+    },
+    "fused_graph_ablation_maxn": {
+      "nvfp4_img2": {
+        "fused_graph_0": {
+          "mean_ms": 19.167,
+          "p50_ms": 19.137,
+          "p95_ms": 19.332,
+          "std_ms": 0.08,
+          "no_oc2_n": 200,
+          "no_oc2_mean_ms": 19.167,
+          "no_oc2_std_ms": 0.08,
+          "with_oc2_n": 0,
+          "with_oc2_mean_ms": null,
+          "d_oc2": 0,
+          "d_oc3": 0
+        },
+        "fused_graph_1": {
+          "mean_ms": 18.984,
+          "p50_ms": 18.969,
+          "p95_ms": 19.108,
+          "std_ms": 0.059,
+          "no_oc2_n": 200,
+          "no_oc2_mean_ms": 18.984,
+          "no_oc2_std_ms": 0.059,
+          "with_oc2_n": 0,
+          "with_oc2_mean_ms": null,
+          "d_oc2": 0,
+          "d_oc3": 0
+        },
+        "fused_delta_ms": -0.183,
+        "fused_delta_pct": -0.95,
+        "fused_delta_no_oc2_ms": -0.183
+      },
+      "nvfp4_img3": {
+        "fused_graph_0": {
+          "mean_ms": 23.679,
+          "p50_ms": 24.456,
+          "p95_ms": 25.237,
+          "std_ms": 1.363,
+          "no_oc2_n": 91,
+          "no_oc2_mean_ms": 22.207,
+          "no_oc2_std_ms": 0.172,
+          "with_oc2_n": 109,
+          "with_oc2_mean_ms": 24.908,
+          "d_oc2": 109,
+          "d_oc3": 82
+        },
+        "fused_graph_1": {
+          "mean_ms": 23.354,
+          "p50_ms": 23.935,
+          "p95_ms": 25.023,
+          "std_ms": 1.359,
+          "no_oc2_n": 99,
+          "no_oc2_mean_ms": 22.003,
+          "no_oc2_std_ms": 0.203,
+          "with_oc2_n": 101,
+          "with_oc2_mean_ms": 24.678,
+          "d_oc2": 101,
+          "d_oc3": 57
+        },
+        "fused_delta_ms": -0.325,
+        "fused_delta_pct": -1.37,
+        "fused_delta_no_oc2_ms": -0.204
+      },
+      "fp8_img2": {
+        "fused_graph_0": {
+          "mean_ms": 27.86,
+          "p50_ms": 27.804,
+          "p95_ms": 28.116,
+          "std_ms": 0.428,
+          "no_oc2_n": 192,
+          "no_oc2_mean_ms": 27.778,
+          "no_oc2_std_ms": 0.15,
+          "with_oc2_n": 8,
+          "with_oc2_mean_ms": 29.829,
+          "d_oc2": 8,
+          "d_oc3": 810
+        },
+        "fused_graph_1": {
+          "mean_ms": 27.728,
+          "p50_ms": 27.663,
+          "p95_ms": 27.924,
+          "std_ms": 0.365,
+          "no_oc2_n": 195,
+          "no_oc2_mean_ms": 27.674,
+          "no_oc2_std_ms": 0.144,
+          "with_oc2_n": 5,
+          "with_oc2_mean_ms": 29.81,
+          "d_oc2": 5,
+          "d_oc3": 851
+        },
+        "fused_delta_ms": -0.132,
+        "fused_delta_pct": -0.47,
+        "fused_delta_no_oc2_ms": -0.104
+      },
+      "fp8_img3": {
+        "fused_graph_0": {
+          "mean_ms": 32.289,
+          "p50_ms": 32.155,
+          "p95_ms": 34.063,
+          "std_ms": 0.676,
+          "no_oc2_n": 184,
+          "no_oc2_mean_ms": 32.118,
+          "no_oc2_std_ms": 0.323,
+          "with_oc2_n": 16,
+          "with_oc2_mean_ms": 34.254,
+          "d_oc2": 17,
+          "d_oc3": 1548
+        },
+        "fused_graph_1": {
+          "mean_ms": 32.062,
+          "p50_ms": 31.778,
+          "p95_ms": 33.97,
+          "std_ms": 0.692,
+          "no_oc2_n": 181,
+          "no_oc2_mean_ms": 31.859,
+          "no_oc2_std_ms": 0.292,
+          "with_oc2_n": 19,
+          "with_oc2_mean_ms": 33.991,
+          "d_oc2": 19,
+          "d_oc3": 1472
+        },
+        "fused_delta_ms": -0.227,
+        "fused_delta_pct": -0.7,
+        "fused_delta_no_oc2_ms": -0.259
+      }
+    },
+    "static_cubin_spill_audit": {
+      "nvfp4_img3": {
+        "cute_dsl_cubins": 25,
+        "triton_gluon_cubins": 12,
+        "total_unique_cubins": 37,
+        "nonzero_spill_cubins": 0
+      },
+      "nvfp4_img2": {
+        "cute_dsl_cubins": 25,
+        "triton_gluon_cubins": 12,
+        "total_unique_cubins": 37,
+        "nonzero_spill_cubins": 0
+      },
+      "fp8_img3": {
+        "cute_dsl_cubins": 20,
+        "triton_gluon_cubins": 14,
+        "total_unique_cubins": 34,
+        "nonzero_spill_cubins": 0
+      },
+      "fp8_img2": {
+        "cute_dsl_cubins": 20,
+        "triton_gluon_cubins": 14,
+        "total_unique_cubins": 34,
+        "nonzero_spill_cubins": 0
+      }
     }
   },
   "libero_success": {
@@ -524,7 +1226,7 @@
       "replan_steps": 5,
       "settle_steps": 10
     },
-    "measurement_note": "Standard LIBERO closed-loop protocol per run: 4 suites x 10 tasks x 50 fixed initial states (action_horizon=10, replan_steps=5, settle_steps=10, seed=7). Both 3-Image and 2-Image configurations were independently evaluated for 2 full runs (R1, R2) with zero crashes or anomalies.",
+    "measurement_note": "Standard LIBERO closed-loop protocol per run: 4 suites x 10 tasks x 50 fixed initial states (action_horizon=10, replan_steps=5, settle_steps=10, seed=7). FP8 and FP8+NVFP4 were each independently evaluated for 2 full runs (R1, R2) with zero crashes or anomalies; OpenPI BF16 baseline is cited from the official OpenPI LIBERO benchmark.",
     "suites": [
       "libero_spatial",
       "libero_object",
@@ -615,29 +1317,121 @@
           "libero_10": 89.9
         },
         "average": 96.08
+      },
+      {
+        "id": "ours_nvfp4_2cam",
+        "label_en": "ThorInfer FP8+NVFP4 (2-Image)",
+        "label_zh": "ThorInfer FP8+NVFP4（双路图像）",
+        "precision": "fp8+nvfp4",
+        "status": "verified",
+        "runs": {
+          "r1": {
+            "suites": {
+              "libero_spatial": 98.2,
+              "libero_object": 98.0,
+              "libero_goal": 97.2,
+              "libero_10": 92.8
+            },
+            "average": 96.55,
+            "elapsed_s": 2586.8,
+            "workers": 8
+          },
+          "r2": {
+            "suites": {
+              "libero_spatial": 97.6,
+              "libero_object": 99.0,
+              "libero_goal": 97.4,
+              "libero_10": 93.2
+            },
+            "average": 96.8,
+            "elapsed_s": 3461.8,
+            "workers": 5
+          }
+        },
+        "suites": {
+          "libero_spatial": 97.9,
+          "libero_object": 98.5,
+          "libero_goal": 97.3,
+          "libero_10": 93.0
+        },
+        "average": 96.68
       }
     ]
   },
   "ipc_loopback_maxn": {
-    "measurement_note": "200 steady-state WebsocketClientPolicy calls over 127.0.0.1 (~301 KB dual-camera uint8 msgpack payload, 50 warmups, stock MAXN ID 0, IMAGE_COUNT=2).",
+    "measurement_note": "200 steady-state WebsocketClientPolicy calls over 127.0.0.1 (~301 KB dual-camera uint8 msgpack payload, 50 warmups, stock MAXN ID 0, IMAGE_COUNT=2). Top-level fields report v1.1 FP8+NVFP4 (2-Image, FUSED_GRAPH=1, 0 OC2 / 0 OC3 -> 50.79 Hz over real loopback IPC); v1.0 FP8 (2-Image) is preserved under fp8_2cam.",
+    "precision": "fp8+nvfp4",
+    "image_count": 2,
+    "fused_graph": 1,
+    "d_oc2": 0,
+    "d_oc3": 0,
     "payload_bytes": 301120,
     "client_rtt_ms": {
-      "mean": 28.455,
-      "p50": 28.336,
-      "p95": 29.002,
-      "std": 0.496
+      "mean": 19.689,
+      "p50": 19.676,
+      "p95": 20.013,
+      "std": 0.191
     },
     "server_infer_ms": {
-      "mean": 27.879,
-      "p50": 27.798,
-      "p95": 28.145,
-      "std": 0.466
+      "mean": 19.132,
+      "p50": 19.117,
+      "p95": 19.332,
+      "std": 0.094
     },
     "ws_overhead_ms": {
-      "mean": 0.576,
-      "p50": 0.564,
-      "p95": 0.871,
-      "std": 0.13
+      "mean": 0.557,
+      "p50": 0.554,
+      "p95": 0.818,
+      "std": 0.116
+    },
+    "nvfp4_2cam": {
+      "precision": "fp8+nvfp4",
+      "image_count": 2,
+      "fused_graph": 1,
+      "d_oc2": 0,
+      "d_oc3": 0,
+      "payload_bytes": 301120,
+      "client_rtt_ms": {
+        "mean": 19.689,
+        "p50": 19.676,
+        "p95": 20.013,
+        "std": 0.191
+      },
+      "server_infer_ms": {
+        "mean": 19.132,
+        "p50": 19.117,
+        "p95": 19.332,
+        "std": 0.094
+      },
+      "ws_overhead_ms": {
+        "mean": 0.557,
+        "p50": 0.554,
+        "p95": 0.818,
+        "std": 0.116
+      }
+    },
+    "fp8_2cam": {
+      "precision": "fp8",
+      "image_count": 2,
+      "payload_bytes": 301120,
+      "client_rtt_ms": {
+        "mean": 28.455,
+        "p50": 28.336,
+        "p95": 29.002,
+        "std": 0.496
+      },
+      "server_infer_ms": {
+        "mean": 27.879,
+        "p50": 27.798,
+        "p95": 28.145,
+        "std": 0.466
+      },
+      "ws_overhead_ms": {
+        "mean": 0.576,
+        "p50": 0.564,
+        "p95": 0.871,
+        "std": 0.13
+      }
     }
   },
   "race_replan1_rollout": {
@@ -657,5 +1451,46 @@
     "sprite_rows": 9,
     "frame_w": 640,
     "frame_h": 320
+  },
+  "external_references": {
+    "nvidia_jetson_ai_lab": {
+      "title": "NVIDIA Jetson AI Lab — OpenPi pi0.5 on Jetson Thor",
+      "url": "https://www.jetson-ai-lab.com/tutorials/openpi_on_thor/#performance",
+      "platform": "Jetson AGX Thor Developer Kit (JetPack 7.2, MAXN, pi05_libero, action_horizon=10)",
+      "reported_metrics": {
+        "pytorch_bf16_compile": {
+          "total_ms": 132.0,
+          "model_ms": 128.34,
+          "summary_str": "~132 ms total / ~128 ms model"
+        },
+        "tensorrt_fp8": {
+          "total_ms": 54.0,
+          "model_ms": 53.0,
+          "summary_str": "~54 ms total / ~53 ms model",
+          "cosine_approx": "≈ 0.9995"
+        },
+        "tensorrt_fp8_nvfp4": {
+          "total_ms": 48.84,
+          "total_std_ms": 0.16,
+          "model_ms": 48.08,
+          "model_std_ms": 0.11,
+          "summary_str": "48.84 ms (~49 ms) total / 48.08 ms (~48 ms) model",
+          "cosine_approx": "≈ 0.99 (tutorial compare sample: 0.9946)"
+        }
+      }
+    },
+    "openpi_official_libero": {
+      "title": "Physical Intelligence OpenPI — Official LIBERO Results",
+      "url": "https://github.com/Physical-Intelligence/openpi/blob/215abfb217dbac7d5f1273282331b9b1866c0479/examples/libero/README.md#results",
+      "reported_metrics": {
+        "average": 96.85,
+        "suites": {
+          "libero_spatial": 98.8,
+          "libero_object": 98.2,
+          "libero_goal": 98.0,
+          "libero_10": 92.4
+        }
+      }
+    }
   }
 }

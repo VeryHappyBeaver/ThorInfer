@@ -30,6 +30,7 @@ def run_episode(
     replan_steps: int = 5,
     max_steps: int | None = None,
     save_observations: bool = False,
+    save_video: bool = True,
     task_env: tuple | None = None,
 ) -> dict:
     """Run one episode; a supplied (env, prompt, initial_states) stays owned by the caller."""
@@ -46,6 +47,7 @@ def run_episode(
         "replan_steps": replan_steps,
         "max_steps": max_steps,
         "save_observations": save_observations,
+        "save_video": save_video,
         "success": False,
         "stop_reason": "error",
     }
@@ -67,15 +69,20 @@ def run_episode(
             result.update(prompt=prompt, fps=env.env.control_freq)
             policy.reset()
             obs = reset_env(env, initial_states[init_state_id])
-            writer = resources.enter_context(
-                imageio.get_writer(output_dir / "episode.mp4", fps=result["fps"], codec="libx264")
+            writer = (
+                resources.enter_context(
+                    imageio.get_writer(output_dir / "episode.mp4", fps=result["fps"], codec="libx264")
+                )
+                if save_video
+                else None
             )
 
             def record(observation: dict) -> None:
                 nonlocal frames
-                images = [observation[key][::-1, ::-1] for key in ("agentview_image", "robot0_eye_in_hand_image")]
-                writer.append_data(np.ascontiguousarray(np.concatenate(images, axis=1)))
-                frames += 1
+                if writer is not None:
+                    images = [observation[key][::-1, ::-1] for key in ("agentview_image", "robot0_eye_in_hand_image")]
+                    writer.append_data(np.ascontiguousarray(np.concatenate(images, axis=1)))
+                    frames += 1
                 if save_observations:
                     observations.append(build_observation(observation, prompt))
 
@@ -143,13 +150,14 @@ def main(
     replan_steps: int = 5,
     max_steps: int | None = None,
     save_observations: bool = False,
+    save_video: bool = True,
     host: str = "127.0.0.1",
     port: int = 8000,
 ) -> None:
     """Run one task with a running infer.py service.
 
     Args:
-        output_dir: New directory for the result, executed actions and full dual-camera video.
+        output_dir: New directory for the result, executed actions and optional dual-camera video.
         suite: LIBERO task suite; determines the default step limit.
         task_id: Zero-based task index in official task order 0.
         init_state_id: Zero-based index into the task's official initial states.
@@ -158,6 +166,7 @@ def main(
         replan_steps: Execute this many predicted actions before requesting a new chunk (1-10).
         max_steps: Model-controlled step limit; defaults to OpenPI's limit for the suite.
         save_observations: Also save all policy observations, including initial and terminal frames.
+        save_video: Record dual-camera episode.mp4; disable with --no-save-video to skip H.264 encoding.
         host: Model server hostname or IP address.
         port: Model server WebSocket port.
     """
@@ -173,9 +182,11 @@ def main(
         replan_steps=replan_steps,
         max_steps=max_steps,
         save_observations=save_observations,
+        save_video=save_video,
     )
     print(json.dumps(result, indent=2, ensure_ascii=False))
-    print(f"Video: {(output_dir / 'episode.mp4').resolve()}")
+    if save_video:
+        print(f"Video: {(output_dir / 'episode.mp4').resolve()}")
 
 
 if __name__ == "__main__":

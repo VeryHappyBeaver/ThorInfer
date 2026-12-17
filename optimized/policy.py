@@ -7,6 +7,7 @@ Keep OpenPI transforms and sampling; bypass Observation's dataclass type checkin
 import os
 import time
 import types
+import weakref
 
 IMAGE_COUNT = int(os.environ.get("IMAGE_COUNT", "3"))
 if IMAGE_COUNT not in (2, 3):
@@ -41,6 +42,22 @@ def install_two_camera_input_transform(policy):
     index, = (i for i, transform in enumerate(inputs) if isinstance(transform, LiberoInputs))
     inputs[index] = two_camera_inputs
     policy._input_transform = transforms.compose(inputs)
+
+
+class _WeakBoundMethod:
+    """Bind a function to an instance without creating a self-reference cycle."""
+
+    __slots__ = ("_func", "_ref")
+
+    def __init__(self, func, instance):
+        self._func = func
+        self._ref = weakref.ref(instance)
+
+    def __call__(self, *args, **kwargs):
+        instance = self._ref()
+        if instance is None:
+            raise RuntimeError("Bound policy instance has been garbage collected")
+        return self._func(instance, *args, **kwargs)
 
 
 def install_fast_infer(policy):
@@ -93,4 +110,4 @@ def install_fast_infer(policy):
         outputs["policy_timing"] = {"infer_ms": model_time * 1000}
         return outputs
 
-    policy.infer = types.MethodType(fast_infer, policy)
+    policy.infer = _WeakBoundMethod(fast_infer, policy)

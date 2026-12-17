@@ -213,7 +213,10 @@ def main(
 
     runtime_env = {
         key: os.environ.get(key)
-        for key in ("IMAGE_COUNT", "STAGE_IMPL", "ENCODE_IMPL", "PREFILL_IMPL", "DENOISE_IMPL")
+        for key in (
+            "IMAGE_COUNT", "STAGE_IMPL", "ENCODE_IMPL", "PREFILL_IMPL", "DENOISE_IMPL",
+            "PRECISION", "ENCODE_PRECISION", "PREFILL_PRECISION", "DENOISE_PRECISION",
+        )
     }
     summary = {
         "backend": backend,

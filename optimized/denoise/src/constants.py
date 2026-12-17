@@ -1,9 +1,12 @@
-"""Fixed denoise dimensions and per-image-count split-KV layouts."""
+"""Fixed denoise dimensions, per-image-count split-KV layouts, and FP8/NVFP4 weight layouts."""
 
 DENOISE_STEPS = 10
 SUFFIX_TOKENS = 10
+HIDDEN_SIZE = 1024
+FFN_SIZE = 4096
+NUM_Q_HEADS = 8
 HEAD_DIM = 256
-QUERY_ROWS = 8 * SUFFIX_TOKENS
+QUERY_ROWS = NUM_Q_HEADS * SUFFIX_TOKENS
 # Partial row: weighted values, softmax max, softmax sum.
 PARTIAL_WIDTH = HEAD_DIM + 2
 
@@ -19,3 +22,39 @@ SUPPORTED_PREFIX_LENS = (IMG2_PREFIX_TOKENS, IMG3_PREFIX_TOKENS)
 
 # 10 CTAs x 153,600 B = 1,500 KiB L2 prefetch during LN1/LN2 DRAM idle window.
 NORM_PREFETCH_BYTES_PER_CTA = 153600
+FC1_PREFETCH_START_KB = (NORM_PREFETCH_BYTES_PER_CTA * SUFFIX_TOKENS) // 1024
+
+# FP8 FC1 weight size: [8192, 1024] E4M3 = 8,192 KiB.
+FP8_FC1_PREFETCH_TOTAL_KB = 8192
+FP8_FC1_PREFETCH_ROWS = FP8_FC1_PREFETCH_TOTAL_KB - FC1_PREFETCH_START_KB
+
+# Contiguous per-layer NVFP4 QKV layout: [SFA (160 KiB) | W_fp4 (1,280 KiB)] = 1,440 KiB.
+QKV_SFA_BYTES = 2560 * (HIDDEN_SIZE // 16)
+QKV_W_FP4_BYTES = 2560 * (HIDDEN_SIZE // 2)
+QKV_PACKED_BYTES = QKV_SFA_BYTES + QKV_W_FP4_BYTES
+# 10 CTAs x 147,456 B = 1,474,560 B (exact 100% full-weight L2 prefetch during LN1).
+QKV_PREFETCH_BYTES_PER_CTA = QKV_PACKED_BYTES // SUFFIX_TOKENS
+
+# Contiguous per-layer NVFP4 O layout: [SFA (128 KiB) | W_fp4 (1,024 KiB)] = 1,152 KiB.
+O_SFA_BYTES = HIDDEN_SIZE * (2048 // 16)
+O_W_FP4_BYTES = HIDDEN_SIZE * (2048 // 2)
+O_PACKED_BYTES = O_SFA_BYTES + O_W_FP4_BYTES
+# 9 CTAs x 2 x 65,536 B = 1,179,648 B (exact O_PACKED_BYTES) pre-wait L2 prefetch in Merge.
+O_PREFETCH_CTAS = 9
+O_PREFETCH_CHUNKS_PER_CTA = 2
+O_PREFETCH_CHUNK_BYTES = 65536
+
+# Contiguous per-layer NVFP4 FC1 layout: [SFA (512 KiB) | W_fp4 (4,096 KiB)] = 4,608 KiB.
+FC1_SFA_BYTES = (2 * FFN_SIZE) * (HIDDEN_SIZE // 16)
+FC1_W_FP4_BYTES = (2 * FFN_SIZE) * (HIDDEN_SIZE // 2)
+FC1_PACKED_BYTES = FC1_SFA_BYTES + FC1_W_FP4_BYTES
+FC1_PREFETCH_TOTAL_KB = FC1_PACKED_BYTES // 1024
+NVFP4_FC1_PREFETCH_ROWS = FC1_PREFETCH_TOTAL_KB - FC1_PREFETCH_START_KB
+
+# Contiguous per-layer NVFP4 FC2 layout: [SFA (256 KiB) | W_fp4 (2,048 KiB)] = 2,304 KiB.
+FC2_SFA_BYTES = HIDDEN_SIZE * (FFN_SIZE // 16)
+FC2_W_FP4_BYTES = HIDDEN_SIZE * (FFN_SIZE // 2)
+FC2_PACKED_BYTES = FC2_SFA_BYTES + FC2_W_FP4_BYTES
+
+# Fixed orthogonal 16-point RHT sign pattern matching ckpt_trans.py (H_rht = diag(s) @ H_16 / 4).
+RHT16_SIGNS = (1, -1, 1, 1, -1, 1, -1, -1, 1, 1, -1, 1, -1, -1, -1, 1)

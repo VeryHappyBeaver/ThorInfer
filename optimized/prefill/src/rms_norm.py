@@ -1,14 +1,15 @@
 # Copyright (c) 2026 JL Zhan.
 # SPDX-License-Identifier: Apache-2.0
 
+"""RMSNorm with FP8 quantization and fused L2 cache-line discard for dead FFN/QKV buffers."""
+
 import triton
 import triton.language as tl
 
-from optimized.prefill.src.constants import FFN_SIZE, HEAD_DIM, HIDDEN_SIZE, NUM_Q_HEADS
+from optimized.prefill.src.constants import FFN_SIZE, HIDDEN_SIZE, QKV_OUT_SIZE
 
-_QKV_ROW_BYTES = (NUM_Q_HEADS + 2) * HEAD_DIM * 2  # BF16 = 2 bytes
+_QKV_ROW_BYTES = QKV_OUT_SIZE * 2  # BF16 = 2 bytes
 _QKV_LINES_PER_ROW = _QKV_ROW_BYTES // 128  # 40 lines/row
-_FFN_LINES_PER_ROW = FFN_SIZE // 128  # 128 lines/row
 
 
 @triton.jit
@@ -57,11 +58,11 @@ def rms_norm_row_fp8(x, gamma, inverse_scale, EPS: tl.constexpr, HIDDEN_SIZE: tl
 
 @triton.jit
 def _norm_discard_ffn_kernel(
-    Residual, Gamma, InputQuantInvScale, Out, FfnPtr,
+    Residual, Gamma, InputQuantInvScale, Out, DeadFfnPtr,
     EPS: tl.constexpr, PDL: tl.constexpr,
+    FFN_ROW_BYTES: tl.constexpr,
+    FFN_LINES_PER_ROW: tl.constexpr,
     HIDDEN_SIZE: tl.constexpr = HIDDEN_SIZE,
-    FFN_SIZE: tl.constexpr = FFN_SIZE,
-    FFN_LINES_PER_ROW: tl.constexpr = _FFN_LINES_PER_ROW,
 ):
     row = tl.program_id(0)
     if PDL:
@@ -71,9 +72,9 @@ def _norm_discard_ffn_kernel(
     x = tl.load(Residual + offsets)
     gamma = tl.load(Gamma + col)
     inv_scale = tl.load(InputQuantInvScale)
-    # Previous layer's ffn_fp8 is dead after FC2; discard 128 lines/row while Residual loads.
+    # Previous layer's FFN activation (FP8: 128 lines/row, NVFP4: 64 lines/row) is dead after FC2.
     line = tl.arange(0, FFN_LINES_PER_ROW)
-    addr = FfnPtr.to(tl.int64) + row.to(tl.int64) * FFN_SIZE + line.to(tl.int64) * 128
+    addr = DeadFfnPtr.to(tl.int64) + row.to(tl.int64) * FFN_ROW_BYTES + line.to(tl.int64) * 128
     _discard_l2_128b_uncond(addr)
     result = rms_norm_row_fp8(x, gamma, inv_scale, EPS)
     tl.store(Out + offsets, result)
@@ -113,13 +114,17 @@ def _norm_discard_qkv_kernel(
 
 
 def rms_norm_quantize_discard_ffn(
-    residual, gamma, *, output_quant_inv_scale, out, ffn_fp8, eps, pdl=True,
+    residual, gamma, *, output_quant_inv_scale, out, dead_ffn, eps, pdl=True,
 ):
-    """Apply RMSNorm+quantize while discarding dead ffn_fp8 dirty lines from L2."""
+    """Apply RMSNorm+FP8 quantize while discarding dead FFN (FP8 or NVFP4) dirty lines from L2."""
     seq_len = residual.shape[0]
-    assert ffn_fp8.data_ptr() % 128 == 0 and (ffn_fp8.numel() * ffn_fp8.element_size()) == seq_len * FFN_SIZE
+    assert dead_ffn.data_ptr() % 128 == 0 and dead_ffn.is_contiguous()
+    assert dead_ffn.ndim == 2 and dead_ffn.shape[0] >= seq_len
+    row_bytes = dead_ffn.shape[1] * dead_ffn.element_size()
+    assert row_bytes in (FFN_SIZE, FFN_SIZE // 2) and row_bytes % 128 == 0
     _norm_discard_ffn_kernel[(seq_len,)](
-        residual, gamma, output_quant_inv_scale, out, ffn_fp8, eps, pdl,
+        residual, gamma, output_quant_inv_scale, out, dead_ffn,
+        eps, pdl, row_bytes, row_bytes // 128,
         num_warps=4, enable_fp_fusion=True, launch_pdl=pdl,
     )
 
@@ -127,7 +132,7 @@ def rms_norm_quantize_discard_ffn(
 def rms_norm_quantize_discard_qkv(
     residual, gamma, *, output_quant_inv_scale, out, qkv_bf16, qkv_fp8, eps, pdl=True,
 ):
-    """Apply RMSNorm+quantize while discarding dead qkv_bf16 and qkv_fp8 dirty lines from L2."""
+    """Apply RMSNorm+FP8 quantize while discarding dead qkv_bf16 and qkv_fp8 dirty lines from L2."""
     seq_len = residual.shape[0]
     qkv_fp8_bytes = qkv_fp8.numel() * qkv_fp8.element_size()
     assert qkv_bf16.data_ptr() % 128 == 0 and qkv_fp8.data_ptr() % 128 == 0

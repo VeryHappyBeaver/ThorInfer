@@ -164,9 +164,14 @@ def main(
     )
     prepare_policy_for_benchmark(policy)
     config = policy._model.config
-    LOG.info("batch=1 horizon=%d action_dim=%d num_steps=10 precision=%s",
-             config.action_horizon, config.action_dim,
-             "selective_BF16" if backend == "baseline" else "FP8_mixed")
+    if backend == "optimized" and hasattr(policy._model, "execution_description"):
+        LOG.info("%s", policy._model.execution_description())
+        LOG.info("batch=1 horizon=%d action_dim=%d num_steps=10",
+                 config.action_horizon, config.action_dim)
+    else:
+        LOG.info("batch=1 horizon=%d action_dim=%d num_steps=10 precision=%s",
+                 config.action_horizon, config.action_dim,
+                 "selective_BF16" if backend == "baseline" else "FP8_mixed")
     LOG.info("boundary=policy._sample_actions; excludes policy transforms and CPU transfers; "
              "includes backend input packing")
 

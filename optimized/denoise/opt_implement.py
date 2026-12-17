@@ -1,4 +1,4 @@
-"""FP8 action denoising."""
+"""FP8 and NVFP4 action denoising entrypoint with lazy precision backend dispatch."""
 
 from functools import partial
 from typing import NamedTuple
@@ -13,20 +13,18 @@ from optimized.denoise.src.constants import (
 )
 from optimized.denoise.src.pipeline import (
     AttentionBuffers,
+    load_precision_backend,
     prepare_attention_inputs,
     run_schedule,
     stage_spec,
 )
 from optimized.utils.cuda_graph import capture_cuda_graph
 from optimized.utils.pdl import resolve_pdl
+from optimized.utils.precision import resolve_denoise_precision
 from optimized.utils.prefetch import resolve_l2_prefetch
 
 SUPPORTED_IMAGE_COUNTS = (2, 3)
-
-
-class _Projection(NamedTuple):
-    weight: torch.Tensor
-    accum_dequant_scale: torch.Tensor
+SUPPORTED_PRECISIONS = ("fp8", "nvfp4")
 
 
 class _ActionProjection(NamedTuple):
@@ -34,24 +32,8 @@ class _ActionProjection(NamedTuple):
     bias: torch.Tensor
 
 
-class _LayerWeights(NamedTuple):
-    qkv: _Projection
-    qkv_input_quant_scale: torch.Tensor
-    suffix_q_input_quant_inv_scale: torch.Tensor
-    suffix_k_input_quant_inv_scale: torch.Tensor
-    suffix_v_input_quant_inv_scale: torch.Tensor
-    score_scale: torch.Tensor
-    pv_dequant_scale: torch.Tensor
-    out_proj: _Projection
-    out_proj_input_quant_inv_scale: torch.Tensor
-    gate_up: _Projection
-    gate_up_input_quant_scale: torch.Tensor
-    down: _Projection
-    down_input_quant_inv_scale: torch.Tensor
-
-
 class _Weights(NamedTuple):
-    layers: tuple[_LayerWeights, ...]
+    layers: tuple
     prefix_kv_input_quant_scales: tuple[tuple[torch.Tensor, torch.Tensor], ...]
     cos: torch.Tensor
     sin: torch.Tensor
@@ -63,33 +45,14 @@ class _Weights(NamedTuple):
     dt: torch.Tensor
 
 
-def _bind_weights(weights, num_layers):
-    def projection(name):
-        return _Projection(weights[name + ".fp8_weight"], weights[name + ".accum_dequant_scale"])
-
+def _bind_weights(weights, num_layers, backend):
+    backend.validate_weights(weights)
     layers = []
     prefix_scales = []
     for index in range(num_layers):
-        layer = f"gemma_expert.layers.{index}"
-        att, mlp = layer + ".self_attn", layer + ".mlp"
-        qkv, out = att + ".qkv_proj", att + ".o_proj"
-        gate_up, down = mlp + ".gate_up_proj", mlp + ".down_proj"
+        att = f"gemma_expert.layers.{index}.self_attn"
         prefix_scales.append((weights[att + ".k.input_quant_scale"], weights[att + ".v.input_quant_scale"]))
-        layers.append(_LayerWeights(
-            qkv=projection(qkv),
-            qkv_input_quant_scale=weights[qkv + ".input_quant_scale"],
-            suffix_q_input_quant_inv_scale=weights[att + ".q.input_quant_inv_scale"],
-            suffix_k_input_quant_inv_scale=weights[att + ".k.input_quant_inv_scale"],
-            suffix_v_input_quant_inv_scale=weights[att + ".v.input_quant_inv_scale"],
-            score_scale=weights[att + ".score_scale"],
-            pv_dequant_scale=weights[att + ".pv_dequant_scale"],
-            out_proj=projection(out),
-            out_proj_input_quant_inv_scale=weights[out + ".input_quant_inv_scale"],
-            gate_up=projection(gate_up),
-            gate_up_input_quant_scale=weights[gate_up + ".input_quant_scale"],
-            down=projection(down),
-            down_input_quant_inv_scale=weights[down + ".input_quant_inv_scale"],
-        ))
+        layers.append(backend.bind_layer_weights(weights, index))
     return _Weights(
         layers=tuple(layers),
         prefix_kv_input_quant_scales=tuple(prefix_scales),
@@ -105,14 +68,14 @@ def _bind_weights(weights, num_layers):
 
 
 class _GraphRunner:
-    def __init__(self, prefix_len, mask, kv, noise, weights, config, signature):
-        self.prefix_len = prefix_len
+    def __init__(self, prefix_len, precision, mask, kv, noise, weights, config, signature):
         self.weights = weights
         self.config = config
         self.signature = signature
         self.mask = mask.clone()
         self.noise = noise.clone()
-        self.bound = _bind_weights(weights, config["num_hidden_layers"])
+        self.backend = load_precision_backend(precision)
+        self.bound = _bind_weights(weights, config["num_hidden_layers"], self.backend)
         self.spec = stage_spec(prefix_len)
         self.attention_buffers = AttentionBuffers.allocate(
             len(kv), self.spec.joint_kv_capacity, mask.device,
@@ -120,7 +83,8 @@ class _GraphRunner:
         self._prepare_attention_inputs(kv)
 
         body = partial(
-            run_schedule, self.noise, self.mask, self.attention_buffers, self.bound, self.spec, config,
+            run_schedule, self.noise, self.mask, self.attention_buffers,
+            self.bound, self.spec, self.backend, config,
         )
         self.graph, self.output = capture_cuda_graph(body, device=self.noise.device)
 
@@ -178,20 +142,23 @@ def denoise(prefix_pad_masks, kv, noise, num_steps, weights, config):
 
     pdl = resolve_pdl(config)
     l2_prefetch = resolve_l2_prefetch(config)
-    signature = (prefix_len, num_layers, config["rms_norm_eps"], pdl, l2_prefetch)
-    runner = _runners.get(prefix_len)
+    precision = resolve_denoise_precision(config)
+    signature = (prefix_len, precision, num_layers, config["rms_norm_eps"], pdl, l2_prefetch)
+    runner_key = (prefix_len, precision)
+    runner = _runners.get(runner_key)
     if (
         runner is None
         or runner.weights is not weights
         or runner.signature != signature
         or runner.noise.device != noise.device
     ):
-        runner_config = dict(config, pdl=pdl, l2_prefetch=l2_prefetch)
-        runner = _GraphRunner(prefix_len, prefix_pad_masks, kv, noise, weights, runner_config, signature)
-        _runners[prefix_len] = runner
+        runner_config = dict(config, pdl=pdl, l2_prefetch=l2_prefetch, precision=precision)
+        runner = _GraphRunner(prefix_len, precision, prefix_pad_masks, kv, noise, weights, runner_config, signature)
+        _runners[runner_key] = runner
     else:
         runner.update_inputs(prefix_pad_masks, kv, noise)
     return runner.replay()
 
 
 denoise.SUPPORTED_IMAGE_COUNTS = SUPPORTED_IMAGE_COUNTS
+denoise.SUPPORTED_PRECISIONS = SUPPORTED_PRECISIONS

@@ -1,6 +1,8 @@
 # Copyright (c) 2026 JL Zhan.
 # SPDX-License-Identifier: Apache-2.0
 
+"""First-layer prefix input preparation: RoPE position IDs, BF16 residual, and FP8 RMSNorm."""
+
 import triton
 import triton.language as tl
 

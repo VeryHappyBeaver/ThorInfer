@@ -1,23 +1,23 @@
-"""FP8 prefix prefill."""
+"""FP8 and NVFP4 prefix prefill entrypoint with lazy precision backend dispatch."""
 
 from functools import partial
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import torch
 
 from optimized.prefill.src.constants import (
     HEAD_DIM,
     HIDDEN_SIZE,
-    IMG2_SEQ_LEN,
-    IMG3_SEQ_LEN,
     NUM_LAYERS,
+    SUPPORTED_SEQ_LENS,
 )
-from optimized.prefill.src.pipeline import prefill_body
+from optimized.prefill.src.pipeline import load_precision_backend, prefill_body
 from optimized.utils.cuda_graph import capture_cuda_graph
 from optimized.utils.pdl import resolve_pdl
+from optimized.utils.precision import resolve_prefill_precision
 
 SUPPORTED_IMAGE_COUNTS = (2, 3)
-SUPPORTED_SEQ_LENS = (IMG2_SEQ_LEN, IMG3_SEQ_LEN)
+SUPPORTED_PRECISIONS = ("fp8", "nvfp4")
 
 
 class _Projection(NamedTuple):
@@ -39,10 +39,7 @@ class _LayerWeights(NamedTuple):
     score_scale_log2: torch.Tensor
     context_gain: torch.Tensor
     out_proj: _Projection
-    post_norm: _Norm
-    gate_up: _Projection
-    down_input_quant_inv_scale: torch.Tensor
-    down: _Projection
+    ffn: Any
 
 
 class _LastLayerWeights(NamedTuple):
@@ -57,7 +54,9 @@ class _Weights(NamedTuple):
     sin: torch.Tensor
 
 
-def _bind_weights(weights):
+def _bind_weights(weights, backend):
+    backend.validate_weights(weights)
+
     def projection(name):
         return _Projection(weights[name + ".fp8_weight"], weights[name + ".accum_dequant_scale"])
 
@@ -67,8 +66,8 @@ def _bind_weights(weights):
     layers = []
     for index in range(NUM_LAYERS - 1):
         layer = f"language_model.layers.{index}"
-        att, mlp = layer + ".self_attn", layer + ".mlp"
-        qkv, gate_up, down = att + ".qkv_proj", mlp + ".gate_up_proj", mlp + ".down_proj"
+        att = layer + ".self_attn"
+        qkv = att + ".qkv_proj"
         layers.append(_LayerWeights(
             input_norm=norm(layer + ".input_layernorm", qkv),
             qkv=projection(qkv),
@@ -78,10 +77,7 @@ def _bind_weights(weights):
             score_scale_log2=weights[att + ".score_scale_log2"],
             context_gain=weights[att + ".context_gain"],
             out_proj=projection(att + ".o_proj"),
-            post_norm=norm(layer + ".post_attention_layernorm", gate_up),
-            gate_up=projection(gate_up),
-            down_input_quant_inv_scale=weights[down + ".input_quant_inv_scale"],
-            down=projection(down),
+            ffn=backend.bind_ffn_weights(weights, index),
         ))
     last = f"language_model.layers.{NUM_LAYERS - 1}"
     kv = last + ".self_attn.kv_proj"
@@ -99,9 +95,10 @@ class _GraphRunner:
         self.signature = signature
         self.prefix_embs = prefix_embs.clone(memory_format=torch.contiguous_format)
         self.prefix_pad_masks = prefix_pad_masks.clone(memory_format=torch.contiguous_format)
+        self.backend = load_precision_backend(config["precision"])
 
-        bound = _bind_weights(weights)
-        body = partial(prefill_body, self.prefix_embs, self.prefix_pad_masks, bound, config)
+        bound = _bind_weights(weights, self.backend)
+        body = partial(prefill_body, self.prefix_embs, self.prefix_pad_masks, bound, self.backend, config)
         self.graph, self.outputs = capture_cuda_graph(body, device=self.prefix_embs.device)
 
     def update_inputs(self, prefix_embs, prefix_pad_masks):
@@ -130,23 +127,26 @@ def prefill(prefix_embs, prefix_pad_masks, prefix_att_masks, weights, config):
     assert config["num_hidden_layers"] == NUM_LAYERS and config["head_dim"] == HEAD_DIM
     assert prefix_pad_masks.stride(1) == prefix_att_masks.stride(1) == 1
     pdl = resolve_pdl(config)
+    precision = resolve_prefill_precision(config)
     signature = (
-        seq_len, config["num_hidden_layers"], config["head_dim"], config["rms_norm_eps"], pdl,
+        seq_len, precision, config["num_hidden_layers"], config["head_dim"], config["rms_norm_eps"], pdl,
         prefix_embs.dtype, prefix_pad_masks.dtype,
     )
-    runner = _runners.get(seq_len)
+    runner_key = (seq_len, precision)
+    runner = _runners.get(runner_key)
     if (
         runner is None
         or runner.weights is not weights
         or runner.signature != signature
         or runner.prefix_embs.device != prefix_embs.device
     ):
-        runner_config = dict(config, pdl=pdl)
+        runner_config = dict(config, pdl=pdl, precision=precision)
         runner = _GraphRunner(prefix_embs, prefix_pad_masks, weights, runner_config, signature)
-        _runners[seq_len] = runner
+        _runners[runner_key] = runner
     else:
         runner.update_inputs(prefix_embs, prefix_pad_masks)
     return runner.replay()
 
 
 prefill.SUPPORTED_IMAGE_COUNTS = SUPPORTED_IMAGE_COUNTS
+prefill.SUPPORTED_PRECISIONS = SUPPORTED_PRECISIONS

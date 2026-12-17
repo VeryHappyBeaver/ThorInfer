@@ -1,6 +1,6 @@
 # Safetensors 离线存储格式
 
-本页定义 FP8 激活校准及 `encode`、`prefill`、`denoise` 三阶段离线打包权重的张量格式与物理布局。端到端校准与打包步骤见 [Quick Start B.3](quick_start.md#b3-fp8-量化校准与三阶段权重生成)，文件摘要校验见 [权重与校验说明](weights.md#校验清单与摘要更新)。
+本页定义激活校准及 `encode`、`prefill`、`denoise` 三阶段离线打包权重（含 FP8 与 NVFP4 格式）的张量格式与物理布局。端到端校准与打包步骤见 [Quick Start B.3](quick_start.md#b3-量化校准与三阶段权重生成)，文件摘要校验见 [权重与校验说明](weights.md#校验清单与摘要更新)。
 
 ## calibration
 
@@ -141,7 +141,7 @@ uv run --locked --project envs/optimized python -m optimized.utils.ckpt_trans \
     checkpoints/pi05_libero_pytorch/model.safetensors prefill
 ```
 
-校准文件的 137 项 prefill amax 中，69 项对应投影输入，51 项对应 attention 的 Q、K、V。转换器用这 120 项按 `s = FP32(amax × FP32(1/448))` 生成输入量化除数。其余 17 项记录概率 P 的峰值，作为诊断保存在校准文件中。当前 attention kernel 对未归一化的指数使用固定的 256 倍缩放。[校准数据与采集方法](#calibration) · [三图 attention 实现](../optimized/prefill/src/img3/attention.py) · [两图 attention 实现](../optimized/prefill/src/img2/attention.py)
+校准文件的 137 项 prefill amax 中，69 项对应投影输入，51 项对应 attention 的 Q、K、V。转换器用这 120 项按 `s = FP32(amax × FP32(1/448))` 生成输入量化除数。其余 17 项记录概率 P 的峰值，作为诊断保存在校准文件中。当前 attention kernel 对未归一化的指数使用固定的 256 倍缩放。[校准数据与采集方法](#calibration) · [prefill attention 实现](../optimized/prefill/src/attention.py)
 
 ### 文件结构
 
@@ -217,6 +217,27 @@ prefill_opt.safetensors
 - **RoPE** 的 cos 和 sin 离线计算，各存为一张 BF16 半宽表。
 
 prefill 文件的 metadata 仅保存 `format=prefill_static_v1`，运行时从该文件加载全部 prefill 权重。
+
+### NVFP4 格式（`prefill_static_v3`）
+
+`checkpoints/pi05_libero_pytorch/prefill_nvfp4_opt.safetensors`（`1,074.92 MiB`）使用 `prefill_static_v3` 格式，共 **415 个张量**，供 `PRECISION=nvfp4` 或 `PREFILL_PRECISION=nvfp4` 使用。独立转换命令：
+
+```bash
+uv run --locked --project envs/optimized python -m optimized.utils.ckpt_trans \
+    checkpoints/pi05_libero_pytorch/model.safetensors prefill_nvfp4
+```
+
+与 `prefill_static_v1` 的差异仅在 0–16 层的 FFN 两个投影（Attention 的 `qkv_proj`、`o_proj`、末层 `kv_proj`、`q/k/v` 缩放系数、RMSNorm `fp16_gamma` 与 RoPE 查找表保持与 FP8 完全一致）：
+
+| 算子（0–16 层） | 离线打包字段 | dtype | shape | 说明 |
+| --- | --- | --- | --- | --- |
+| `mlp.gate_up_proj` | `nvfp4_packed` | `U8` | `[37748736]` | `[SFA (4.0 MiB) \| W_fp4 (32.0 MiB)]`，含 block-16 Hadamard 旋转（RHT-16）与 8 行 Gate / 8 行 Up 交错 |
+| `mlp.gate_up_proj` | `weight_global_scale` | `F32` | `[2, 16384]` | Gate 与 Up 各自的逐行 FP32 全局缩放因子 |
+| `mlp.down_proj` | `nvfp4_packed` | `U8` | `[18874368]` | `[SFA (2.0 MiB) \| W_fp4 (16.0 MiB)]`（无 RHT-16） |
+| `mlp.down_proj` | `weight_global_scale` | `F32` | `[2048]` | 逐行 FP32 全局缩放因子 |
+| `mlp.down_proj` | `input_quant_{scale,inv_scale}` | `F32` | `[1]` | 保留给 `FC1NVFP4` 与在线 `QuantFFNNVFP4Kernel` 衔接中间量化尺度 |
+
+> `nvfp4_packed` 为单段连续字节缓冲：前半段存放按 SM110 block-scaled MMA 原子布局重排的 UE4M3 block scale（`SFA`），后半段存放按每字节 2 个 E2M1 元素打包的 `W_fp4`。metadata 仅保存 `format=prefill_static_v3`。
 
 ## denoise
 
@@ -312,3 +333,23 @@ Joint attention 每层另存 8 个 FP32 标量，形状均为 `[1]`。下表省�
 - **RoPE** 的两张表覆盖位置 0 至 977，按有效前缀长度加后缀 token 下标取行。
 
 metadata 仅保存 `format=denoise_static_v2`，约定 18 层、`head_dim=256`、`rms_norm_eps=1e-6` 和十步调度。运行时从该文件加载全部 denoise 权重，调用时传入 prefill 的 KV、前缀 mask 和 FP32 noise。PyTorch reference 从官方模型读取原始参数。[加载器](../optimized/model.py)
+
+### NVFP4 格式（`denoise_static_v8`）
+
+`checkpoints/pi05_libero_pytorch/denoise_nvfp4_opt.safetensors`（`172.30 MiB`）使用 `denoise_static_v8` 格式，共 **298 个张量**，供 `PRECISION=nvfp4` 或 `DENOISE_PRECISION=nvfp4` 使用。独立转换命令（需 CUDA 重建十步 AdaRMSNorm 调制表）：
+
+```bash
+uv run --locked --project envs/optimized python -m optimized.utils.ckpt_trans \
+    checkpoints/pi05_libero_pytorch/model.safetensors denoise_nvfp4
+```
+
+顶层 10 个共享张量（`action_{in,out}_proj`、`schedule.dt`、RoPE、`adarms.{alpha,shift,gate}`）以及 18 层 Joint Attention 的 144 个 FP32 缩放标量与 `denoise_static_v2` 完全一致；18 层全部 4 个线性投影均改为带 block-16 Hadamard 旋转（RHT-16）的 W4A4 NVFP4 离线打包（每投影 2 个张量，共 144 个）：
+
+| 投影（0–17 层） | `nvfp4_packed` (`U8`) | 缓冲区组成 `[SFA \| W_fp4]` | `weight_global_scale` (`F32`) | 行布局说明 |
+| --- | --- | --- | --- | --- |
+| `self_attn.qkv_proj` | `[1474560]` | `160 KiB + 1,280 KiB` | `[2560]` | Q/K 保持 8 行 RoPE 半区交错，V 连续 |
+| `self_attn.o_proj` | `[1179648]` | `128 KiB + 1,024 KiB` | `[1024]` | 逐行 RHT-16 + 逐行全局缩放 |
+| `mlp.gate_up_proj` | `[4718592]` | `0.5 MiB + 4.0 MiB` | `[2, 4096]` | 8 行 Gate / 8 行 Up 交错 |
+| `mlp.down_proj` | `[2359296]` | `0.25 MiB + 2.0 MiB` | `[1024]` | 逐行 RHT-16 + 逐行全局缩放 |
+
+metadata 仅保存 `format=denoise_static_v8`，运行时由 `optimized/denoise/opt_implement.py` 按 `PRECISION` / `DENOISE_PRECISION` 懒加载对应后端。

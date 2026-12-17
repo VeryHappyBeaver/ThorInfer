@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ThorInfer — Real-Time π0.5 VLA Runtime for Jetson AGX Thor (SM110)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect x='2' y='2' width='15' height='15' rx='4' fill='%2336786D'/%3E%3Crect x='19' y='2' width='15' height='15' rx='4' fill='%23D9EAE0'/%3E%3Crect x='2' y='19' width='15' height='15' rx='4' fill='%23E5ECF5'/%3E%3Crect x='19' y='19' width='15' height='15' rx='4' fill='%23C96F53'/%3E%3C/svg%3E" />
-  <meta name="description" content="Hardware-native Blackwell SM110 FP8 runtime for π0.5 on NVIDIA Jetson AGX Thor (MAXN). 27.8 ms 2-Image / 32.2 ms 3-Image (1.88× / 1.62× vs NVIDIA TRT FP8), 96.08% / 96.43% LIBERO closed-loop, 0.999957 / 0.999958 action cosine." />
+  <meta name="description" content="Hardware-native Blackwell SM110 FP8 &amp; NVFP4 runtime for π0.5 on NVIDIA Jetson AGX Thor (MAXN). 19.0 ms (52.6 Hz) FP8+NVFP4 / 27.9 ms (35.9 Hz) FP8 (2.57× / 1.94× vs NVIDIA TRT), 96.68% / 96.08% LIBERO closed-loop, 0.999754 / 0.999957 action cosine." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://veryhappybeaver.github.io/ThorInfer/" />
   <meta property="og:title" content="ThorInfer — Real-Time π0.5 VLA Runtime on Jetson AGX Thor (SM110)" />
-  <meta property="og:description" content="27.8 ms (36.0 Hz) 2-Image / 32.2 ms (31.1 Hz) 3-Image FP8 runtime on Jetson Thor (MAXN), 96.08% / 96.43% LIBERO closed-loop, 0.999957 action cosine vs TRT 0.999715." />
+  <meta property="og:description" content="19.0 ms (52.6 Hz) FP8+NVFP4 &amp; 27.9 ms (35.9 Hz) FP8 runtime on Jetson Thor (MAXN) — 2.57× / 1.94× faster than NVIDIA TRT, 96.68% LIBERO closed-loop, 0.999754 / 0.999957 action cosine." />
   <meta property="og:image" content="https://veryhappybeaver.github.io/ThorInfer/assets/brand/og_social_card.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="ThorInfer — Real-Time π0.5 VLA Runtime on Jetson AGX Thor (SM110)" />
-  <meta name="twitter:description" content="27.8 ms (36.0 Hz) 2-Image / 32.2 ms (31.1 Hz) 3-Image FP8 runtime on Jetson Thor (MAXN), 96.08% / 96.43% LIBERO closed-loop, 0.999957 action cosine vs TRT 0.999715." />
+  <meta name="twitter:description" content="19.0 ms (52.6 Hz) FP8+NVFP4 &amp; 27.9 ms (35.9 Hz) FP8 runtime on Jetson Thor (MAXN) — 2.57× / 1.94× faster than NVIDIA TRT, 96.68% LIBERO closed-loop, 0.999754 / 0.999957 action cosine." />
   <meta name="twitter:image" content="https://veryhappybeaver.github.io/ThorInfer/assets/brand/og_social_card.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -179,13 +179,18 @@
     .kpi-cell { min-width: 0; padding: 20px 12px; text-align: center; border-right: 1px solid var(--border); }
     .kpi-cell:last-child { border-right: none; }
     .kpi-val { font-family: var(--font-display); font-size: 27px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; }
-    .kpi-lbl { font-size: 12px; font-weight: 600; color: var(--ink); margin-top: 5px; }
-    .kpi-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted-soft); margin-top: 4px; line-height: 1.35; }
+    .kpi-lbl { font-size: 12px; font-weight: 600; color: var(--ink); margin-top: 5px; white-space: nowrap; }
+    .kpi-sub { font-family: var(--font-mono); font-size: 10.6px; font-weight: 500; color: var(--muted); margin-top: 5px; line-height: 1.35; }
     .kpi-footnote {
       margin: 10px 0 0; padding: 0 4px;
       font-size: 11.4px; color: var(--muted); line-height: 1.62; text-align: left;
     }
     .kpi-footnote strong { color: var(--ink); font-weight: 600; }
+    .kpi-footnote a {
+      color: var(--pine-deep); font-weight: 600; text-decoration: underline;
+      text-decoration-color: rgba(30, 75, 67, 0.35); text-underline-offset: 2px;
+    }
+    .kpi-footnote a:hover { color: var(--pine); text-decoration-color: var(--pine); }
     .kpi-note-line + .kpi-note-line { margin-top: 2px; }
 
     /* Sections */
@@ -208,6 +213,9 @@
     .race-brand { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
     .race-title { font-family: var(--font-display); font-size: 17.5px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); line-height: 1.2; }
     .race-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+    .race-top-right {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0;
+    }
     .race-clock {
       font-family: var(--font-mono); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
       padding: 7px 14px; border-radius: 999px; background: var(--ink); color: #FFFFFF; white-space: nowrap;
@@ -325,6 +333,14 @@
     }
     .race-disc-line + .race-disc-line { margin-top: 3px; }
     .race-disclaimer strong { color: var(--ink); font-weight: 600; }
+    .race-disclaimer a {
+      color: var(--pine-deep); font-weight: 600; text-decoration: underline;
+      text-decoration-color: rgba(30, 75, 67, 0.35); text-underline-offset: 2px;
+    }
+    .race-disclaimer a:hover { color: var(--pine); text-decoration-color: var(--pine); }
+    .roll-score-nv4 { color: #8A3B23; font-weight: 700; }
+    .roll-score-fp8 { color: #1B4E4F; font-weight: 700; }
+    .roll-score-sep { color: var(--muted-soft); margin: 0 3px; }
 
     /* Rollout 2x2 Video Gallery (Unified Outer Card matching .race-card) */
     .rollout-card {
@@ -398,12 +414,13 @@
     }
     .p4-bars { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
     .p4-row {
-      display: grid; grid-template-columns: 146px minmax(0, 1fr) 118px;
+      display: grid; grid-template-columns: 158px minmax(0, 1fr) 118px;
       align-items: center; gap: 8px;
     }
     .p4-lbl { font-size: 11.5px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .p4-lbl.hero-3c { font-weight: 800; color: #1B4E4F; }
+    .p4-lbl.hero-3c, .p4-lbl.hero-fp8 { font-weight: 800; color: #1B4E4F; }
     .p4-lbl.hero-2c { font-weight: 800; color: #7A5816; }
+    .p4-lbl.hero-nv4 { font-weight: 800; color: #7A3520; }
     .p4-lbl.trt { font-weight: 700; color: #8F3E38; }
     .p4-track {
       height: 15px; border-radius: 999px; background: #FFFFFF; padding: 3px;
@@ -425,6 +442,7 @@
     .mini-chip.c-teal { background: #DCEEEA; color: #1B4E4F; }
     .mini-chip.c-gold { background: #F7EFE0; color: #7A5816; }
     .mini-chip.c-coral { background: #FBECEB; color: #8F3E38; }
+    .mini-chip.c-clay { background: #F7E5DC; color: #7A3520; }
     .p4-val .mini-chip { min-width: 52px; text-align: center; }
     .lat-tbl-panel {
       min-width: 0; background: #FFFFFF; border-radius: 14px; padding: 12px 12px;
@@ -447,12 +465,20 @@
       text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums;
     }
     table.lat-mini-tbl tr:last-child td { border-bottom: none; }
-    table.lat-mini-tbl tr.r3c td { background: #ECF6F4; font-weight: 700; color: #1B4E4F; }
+    table.lat-mini-tbl tr.r3c td, table.lat-mini-tbl tr.rfp8 td { background: #ECF6F4; font-weight: 700; color: #1B4E4F; }
     table.lat-mini-tbl tr.r2c td { background: #FBF6EC; font-weight: 700; color: #7A5816; }
+    table.lat-mini-tbl tr.rnv4 td { background: #FAF0EA; font-weight: 700; color: #7A3520; }
     .lat-note {
-      margin-top: 10px; padding: 0 2px;
-      font-size: 10.8px; color: var(--muted); line-height: 1.45;
+      margin-top: 11px; padding: 0 2px;
+      font-size: 11px; color: var(--muted); line-height: 1.58;
     }
+    .lat-note strong { color: var(--ink); font-weight: 600; }
+    .lat-note-line + .lat-note-line { margin-top: 3px; }
+    .lat-note a {
+      color: var(--pine-deep); font-weight: 600; text-decoration: underline;
+      text-decoration-color: rgba(30, 75, 67, 0.35); text-underline-offset: 2px;
+    }
+    .lat-note a:hover { color: var(--pine); text-decoration-color: var(--pine); }
 
     /* Section 04 & 05 Palette 4 Unified Boards (Small Multiples Bullet Scale + Tabbed Workbench + BibTeX) */
     .u-board {
@@ -488,7 +514,7 @@
     }
     .fid-body .rollout-top { margin-bottom: 2px; }
     .f4-split-dual {
-      display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.18fr);
+      display: grid; grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.24fr);
       gap: 12px; align-items: stretch;
     }
     .f4-panel {
@@ -514,7 +540,20 @@
     table.lib-tbl tr.row-min td.avg-2c { font-weight: 700; color: #7A5816; background: rgba(251, 246, 236, 0.35); }
     table.lib-tbl tr.row-min td:first-child { border-radius: 0 0 0 7px; }
     table.lib-tbl tr.row-min td:last-child { border-radius: 0 0 7px 0; }
-    #fid-tbl-panel table.lib-tbl tbody td { padding-top: 8.6px; padding-bottom: 8.6px; }
+    .cos-panel table.lib-tbl thead th { padding-top: 12px; padding-bottom: 11px; }
+    .cos-panel table.lib-tbl tbody td { padding-top: 9.5px; padding-bottom: 9.5px; }
+    .lib-panel table.lib-tbl tbody td { padding-top: 9.2px; padding-bottom: 9.2px; }
+    .fid-note {
+      margin-top: 2px; padding: 0 2px;
+      font-size: 11px; color: var(--muted); line-height: 1.58;
+    }
+    .fid-note strong { color: var(--ink); font-weight: 600; }
+    .fid-note-line + .fid-note-line { margin-top: 3px; }
+    .fid-note a {
+      color: var(--pine-deep); font-weight: 600; text-decoration: underline;
+      text-decoration-color: rgba(30, 75, 67, 0.35); text-underline-offset: 2px;
+    }
+    .fid-note a:hover { color: var(--pine); text-decoration-color: var(--pine); }
 
     /* Crisp Dual-Config R1/R2/Avg LIBERO & Action Fidelity Tables */
     table.lib-tbl { width: 100%; border-collapse: collapse; font-size: 11px; }
@@ -535,9 +574,20 @@
       border-bottom: 1.5px solid #EADBC0; border-left: 2px solid #FFFFFF;
       border-radius: 7px 7px 0 0; padding: 5px 4px;
     }
+    table.lib-tbl th.grp-fp8 {
+      text-align: center; background: #ECF6F4; color: #1B4E4F;
+      border-bottom: 1.5px solid #CFE3DF; border-left: 2px solid #FFFFFF;
+      border-radius: 7px 7px 0 0; padding: 5px 4px;
+    }
+    table.lib-tbl th.grp-nv4 {
+      text-align: center; background: #FAF0EA; color: #7A3520;
+      border-bottom: 1.5px solid #EBD3C6; border-left: 2px solid #FFFFFF;
+      border-radius: 7px 7px 0 0; padding: 5px 4px;
+    }
     table.lib-tbl th.sub-h { font-size: 8.4px; padding: 4.5px 4px; background: #FAFAF8; }
-    table.lib-tbl th.sub-3c { background: #F5FAF9; color: #1E696A; }
+    table.lib-tbl th.sub-3c, table.lib-tbl th.sub-fp8 { background: #F5FAF9; color: #1E696A; }
     table.lib-tbl th.sub-2c { background: #FDFBF6; color: #8B6418; }
+    table.lib-tbl th.sub-nv4 { background: #FDF7F4; color: #8A3B23; }
     table.lib-tbl th.col-sep, table.lib-tbl td.col-sep { border-left: 1px solid #E8ECE7; padding-left: 7px; }
     table.lib-tbl td.num, table.lib-tbl th.num {
       text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums;
@@ -547,8 +597,9 @@
     table.lib-tbl td.bf16-col { color: var(--muted); font-weight: 600; }
     table.lib-tbl td.trt-col { color: #8F3E38; font-weight: 600; }
     table.lib-tbl td.run-col { color: var(--muted); font-size: 10.4px; }
-    table.lib-tbl td.avg-3c { font-weight: 800; color: #1B4E4F; background: rgba(236, 246, 244, 0.45); }
+    table.lib-tbl td.avg-3c, table.lib-tbl td.avg-fp8 { font-weight: 800; color: #1B4E4F; background: rgba(236, 246, 244, 0.45); }
     table.lib-tbl td.avg-2c { font-weight: 800; color: #7A5816; background: rgba(251, 246, 236, 0.55); }
+    table.lib-tbl td.avg-nv4 { font-weight: 800; color: #7A3520; background: rgba(250, 240, 234, 0.62); }
     table.lib-tbl tr.row-avg td {
       background: #ECF6F4; font-weight: 800; color: #1B4E4F;
       border-top: 1.5px solid #CFE3DF;
@@ -556,13 +607,16 @@
     table.lib-tbl tr.row-avg td.bf16-col { color: var(--ink); }
     table.lib-tbl tr.row-avg td.trt-col { color: #8F3E38; background: #FAF1F0; }
     table.lib-tbl tr.row-avg td.run-col { color: #365C56; }
+    table.lib-tbl tr.row-avg td.avg-fp8 { color: #1B4E4F; background: #E3F2EF; }
     table.lib-tbl tr.row-avg td.avg-2c { color: #7A5816; background: #F7EFE0; }
     table.lib-tbl tr.row-avg td.run-2c { color: #8B6418; background: #FBF6EC; }
+    table.lib-tbl tr.row-avg td.avg-nv4 { color: #7A3520; background: #F5E2D8; }
+    table.lib-tbl tr.row-avg td.run-nv4 { color: #8A3B23; background: #FAF0EA; }
     table.lib-tbl tr.row-avg td:first-child { border-radius: 7px 0 0 7px; }
     table.lib-tbl tr.row-avg td:last-child { border-radius: 0 7px 7px 0; }
 
-    /* Section 05: 3-Step Quick Start + Equal-Height Envs/Roadmap Split + Standalone BibTeX */
-    .qs-head-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    /* Section 05: 3-Step Quick Start + Equal-Height Envs/Releases Split + Standalone BibTeX */
+    .qs-head-links, .qs-head-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .qs-link-pill {
       font-size: 12px; font-weight: 600; color: var(--muted);
       padding: 4.5px 11px; border-radius: 999px; border: 1px solid var(--border);
@@ -570,7 +624,7 @@
     }
     .qs-link-pill:hover { border-color: var(--pine); color: var(--pine-deep); text-decoration: none; }
     .step-3grid {
-      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+      display: grid; grid-template-columns: 1fr; gap: 11px;
       align-items: stretch;
     }
     .step-card.step-wide { grid-column: 1 / -1; }
@@ -634,7 +688,8 @@
 
     .rm-stack { display: flex; flex-direction: column; gap: 9px; flex: 1; justify-content: space-between; }
     .rm-box { border-radius: 12px; padding: 11px 13px; display: flex; flex-direction: column; gap: 7px; }
-    .rm-box.v10 { background: #ECF6F4; border: 1px solid #CFE3DF; flex: 1; justify-content: center; }
+    .rm-box.v11, .rm-box.v10 { background: #ECF6F4; border: 1px solid #CFE3DF; flex: 1; justify-content: center; }
+    .rm-box.v10-arch { background: #F6F7F4; border: 1px solid #E6EAE4; }
     .rm-box.nxt { background: #FBF7EE; border: 1px solid #EAE0C8; }
     .rm-box-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .rm-ver-wrap { display: inline-flex; align-items: center; gap: 8px; }
@@ -642,8 +697,10 @@
       font-family: var(--font-mono); font-size: 10px; font-weight: 800;
       padding: 2px 8px; border-radius: 999px; white-space: nowrap;
     }
-    .rm-box.v10 .rm-pill { background: #1B4E4F; color: #FFFFFF; }
+    .rm-box.v11 .rm-pill, .rm-box.v10 .rm-pill { background: #1B4E4F; color: #FFFFFF; }
+    .rm-box.v10-arch .rm-pill { background: #586662; color: #FFFFFF; }
     .rm-box.nxt .rm-pill { background: #A67617; color: #FFFFFF; }
+    .rm-arch-txt { font-size: 11.8px; font-weight: 600; color: var(--ink); }
     .rm-title { font-family: var(--font-display); font-size: 13px; font-weight: 800; color: var(--ink); }
     .rm-bullets { list-style: none; display: flex; flex-direction: column; gap: 4.5px; padding-left: 2px; }
     .rm-bullets li {
@@ -738,10 +795,17 @@
     }
     .stage-compact-name { font-family: var(--font-display); font-size: 14.5px; font-weight: 800; color: var(--ink); }
     .stage-bars-col { display: flex; flex-direction: column; gap: 5.5px; min-width: 0; }
-    .sbar-line { display: grid; grid-template-columns: minmax(0, 1fr) 62px; align-items: center; gap: 8px; min-width: 0; }
+    .stage-prec-tag {
+      font-family: var(--font-mono); font-size: 9px; font-weight: 700;
+      padding: 1.5px 7px; border-radius: 999px; vertical-align: middle;
+    }
+    .stage-prec-tag.t-fp8 { background: #DCEEEA; color: #1B4E4F; }
+    .stage-prec-tag.t-nv4 { background: #F7E5DC; color: #7A3520; }
+    .sbar-line { display: grid; grid-template-columns: minmax(0, 1fr) 106px; align-items: center; gap: 8px; min-width: 0; }
     .sbar-track { height: 13px; border-radius: 999px; background: #FFFFFF; padding: 2px; display: flex; align-items: center; overflow: hidden; }
     .sbar-fill { height: 100%; border-radius: 999px; }
-    .sbar-val { font-family: var(--font-mono); font-size: 10.4px; font-weight: 700; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .sbar-val { font-family: var(--font-mono); font-size: 10.2px; font-weight: 700; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .sbar-sp { font-weight: 600; opacity: 0.85; }
 
     .nsys-grid {
       display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
@@ -750,7 +814,8 @@
       min-width: 0; border-radius: 14px; padding: 13px 15px 14px;
     }
     .nsys-card.nsys-3c { background: #F7EFE0; color: #6A4E16; }
-    .nsys-card.nsys-2c { background: #DCEEEA; color: #1B4E4F; }
+    .nsys-card.nsys-2c, .nsys-card.nsys-fp8 { background: #DCEEEA; color: #1B4E4F; }
+    .nsys-card.nsys-nv4 { background: #F7ECE5; color: #7A3520; }
     .nsys-card-head {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       flex-wrap: wrap; margin-bottom: 10px;
@@ -760,7 +825,13 @@
       letter-spacing: 0.04em; text-transform: uppercase; color: inherit;
     }
     .nsys-card.nsys-3c .white-pill { color: #6A4E16; }
-    .nsys-card.nsys-2c .white-pill { color: #1B4E4F; }
+    .nsys-card.nsys-2c .white-pill, .nsys-card.nsys-fp8 .white-pill { color: #1B4E4F; }
+    .nsys-card.nsys-nv4 .white-pill { color: #7A3520; }
+    .stage-foot-note {
+      margin-top: 8px; padding-top: 8px; border-top: 1px solid #E6EAE4;
+      font-size: 11px; color: var(--muted); line-height: 1.55;
+    }
+    .stage-foot-note strong { color: var(--ink); font-weight: 600; }
     .donut-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .donut-tile {
       background: rgba(255, 255, 255, 0.94); border-radius: 12px; padding: 9px 6px 8px;
@@ -794,6 +865,7 @@
     @media (max-width: 860px) {
       .kpi-strip, .repo-inc-grid { grid-template-columns: repeat(2, 1fr); }
       .fid-top-2grid, .arch-kpi-grid { grid-template-columns: 1fr; }
+      .kpi-lbl { white-space: normal; }
       .kpi-cell:nth-child(2) { border-right: none; }
       .kpi-cell:nth-child(1), .kpi-cell:nth-child(2) { border-bottom: 1px solid var(--border); }
       .video-grid, .split, .split-rev, .race-grid, .nsys-grid, .stage-3col, .lat-split, .f4-split-dual, .step-3grid, .env-rm-split { grid-template-columns: 1fr; }
@@ -802,7 +874,7 @@
       .stage-col:last-child { padding-bottom: 0; border-bottom: none; }
       .race-top { flex-wrap: wrap; }
       .nav-links { display: none; }
-      .p4-row { grid-template-columns: 142px minmax(0, 1fr) 98px; gap: 7px; }
+      .p4-row { grid-template-columns: 148px minmax(0, 1fr) 104px; gap: 7px; }
     }
 
     @media (max-width: 640px) {
@@ -845,6 +917,7 @@
       .race-brand > div { min-width: 0; }
       .race-title { font-size: 14.5px; }
       .race-sub { font-size: 10.8px; }
+      .race-top-right { width: 100%; justify-content: space-between; }
       .race-clock { align-self: flex-start; font-size: 11.5px; padding: 5px 12px; }
       .race-legend { gap: 6px 12px; padding: 7px 10px; font-size: 10.2px; }
       .race-lane { padding: 10px 10px 11px; }
@@ -908,6 +981,7 @@
       table.lib-tbl { font-size: 10px; }
       table.lib-tbl th, table.lib-tbl td { padding: 6.5px 3.5px; }
       table.lib-tbl th { font-size: 8.2px; }
+      .fid-note { font-size: 10px; }
       .qs-env-col, .qs-term-col { padding: 11px 11px; }
       .env-item { font-size: 11px; padding: 7.5px 10px; }
       .qs-tab { font-size: 9.8px; padding: 4px 9px; }
@@ -1001,16 +1075,16 @@
         <span class="eyebrow-dot"></span>
         <span data-i18n="hero_badge">NVIDIA Jetson AGX Thor · Blackwell SM110 · Open-Source VLA Inference</span>
       </div>
-      <h1 id="hero-title">Real-time <span class="pi-up">π0.5</span> inference at <span style="white-space:nowrap;">36.0&nbsp;Hz</span> on Jetson Thor</h1>
+      <h1 id="hero-title">Real-time <span class="pi-up">π0.5</span> inference at <span style="white-space:nowrap;">52.6&nbsp;Hz</span> on Jetson Thor</h1>
       <p class="hero-sub" data-i18n="hero_sub">
-        Hardware-native Blackwell SM110 FP8 runtime for π0.5 Vision-Language-Action control
+        Hardware-native Blackwell SM110 FP8 &amp; NVFP4 runtime for π0.5 Vision-Language-Action control
       </p>
       <div class="hero-stack" aria-label="Core technology primitives">
         <span class="stack-chip">CuTe DSL</span>
         <span class="stack-chip">Triton Gluon</span>
-        <span class="stack-chip">tcgen05</span>
-        <span class="stack-chip">PDL</span>
-        <span class="stack-chip">CUDA Graph</span>
+        <span class="stack-chip">tcgen05 FP8/NVFP4</span>
+        <span class="stack-chip">3-Stage Fused Graph</span>
+        <span class="stack-chip">PDL + L2</span>
       </div>
       <div class="hero-ctas">
         <a href="#quickstart" class="btn btn-primary" data-i18n="cta_qs">Quick Start ↓</a>
@@ -1020,24 +1094,24 @@
 
       <div class="kpi-strip" id="kpi-strip">
         <div class="kpi-cell">
-          <div class="kpi-val" style="color:var(--clay);" id="kpi-1-val">27.8 ms</div>
-          <div class="kpi-lbl" id="kpi-1-lbl">MAXN 36.0 Hz (2-Image)</div>
-          <div class="kpi-sub" id="kpi-1-sub">3-Image 32.2 ms · 31.1 Hz</div>
+          <div class="kpi-val" style="color:var(--clay);" id="kpi-1-val">19.0 ms</div>
+          <div class="kpi-lbl" id="kpi-1-lbl">MAXN 52.6 Hz · FP8+NVFP4</div>
+          <div class="kpi-sub" id="kpi-1-sub">FP8: 27.9 ms (35.9 Hz)</div>
         </div>
         <div class="kpi-cell">
-          <div class="kpi-val" style="color:var(--pine);" id="kpi-2-val">1.88×</div>
-          <div class="kpi-lbl" id="kpi-2-lbl">vs NVIDIA TRT FP8 (2-Image)</div>
-          <div class="kpi-sub" id="kpi-2-sub">3-Image 1.62× · 1.76× vs FP8+NVFP4</div>
+          <div class="kpi-val" style="color:var(--pine);" id="kpi-2-val">2.57×</div>
+          <div class="kpi-lbl" id="kpi-2-lbl">vs NV TRT FP8+NVFP4</div>
+          <div class="kpi-sub" id="kpi-2-sub">FP8: 1.94× vs NV TRT FP8</div>
         </div>
         <div class="kpi-cell">
-          <div class="kpi-val" style="color:var(--pine-deep);" id="kpi-3-val">96.08%</div>
-          <div class="kpi-lbl" id="kpi-3-lbl">LIBERO Closed-Loop (2-Image)</div>
-          <div class="kpi-sub" id="kpi-3-sub">3-Image 96.43% · BF16 96.85%</div>
+          <div class="kpi-val" style="color:var(--pine-deep);" id="kpi-3-val">96.68%</div>
+          <div class="kpi-lbl" id="kpi-3-lbl">LIBERO Closed-Loop · FP8+NVFP4</div>
+          <div class="kpi-sub" id="kpi-3-sub">FP8 96.08% · BF16 96.85%</div>
         </div>
         <div class="kpi-cell">
-          <div class="kpi-val" style="color:var(--peri-deep);" id="kpi-4-val">0.999957</div>
-          <div class="kpi-lbl" id="kpi-4-lbl">40-Case Action Cosine (2-Image)</div>
-          <div class="kpi-sub" id="kpi-4-sub">3-Image 0.999958 · TRT 0.999715</div>
+          <div class="kpi-val" style="color:var(--peri-deep);" id="kpi-4-val">0.999754</div>
+          <div class="kpi-lbl" id="kpi-4-lbl">40-Case Cosine · FP8+NVFP4</div>
+          <div class="kpi-sub" id="kpi-4-sub">FP8: 0.999957 (vs BF16)</div>
         </div>
       </div>
       <div class="kpi-footnote" id="kpi-footnote"></div>
@@ -1064,11 +1138,17 @@
                 <rect x="19" y="19" width="15" height="15" rx="4" fill="#C96F53"/>
               </svg>
               <div>
-                <div class="race-title" data-i18n="race_hdr_title">ThorInfer · 30 Hz &amp; 20 Hz Continuous Replanning Simulation (MAXN)</div>
+                <div class="race-title" id="race-hdr-title">ThorInfer · 50 Hz &amp; 30 Hz Continuous Replanning Simulation (MAXN)</div>
                 <div class="race-sub" data-i18n="race_hdr_sub">Reference rollout: libero_spatial/task_00 (replan=1, 80 steps to success, 3rd-person + wrist)</div>
               </div>
             </div>
-            <div class="race-clock" id="race-clock">SIM CLOCK &nbsp;00.00 s</div>
+            <div class="race-top-right">
+              <div class="lat-seg" aria-label="Precision mode toggle">
+                <button class="lat-seg-btn active" data-race-prec="nvfp4">FP8+NVFP4</button>
+                <button class="lat-seg-btn" data-race-prec="fp8">FP8</button>
+              </div>
+              <div class="race-clock" id="race-clock">SIM CLOCK &nbsp;00.00 s</div>
+            </div>
           </div>
 
           <div class="race-legend" id="race-legend"></div>
@@ -1098,7 +1178,7 @@
               </svg>
               <div>
                 <div class="race-title" data-i18n="lib_roll_title">LIBERO 4-Suite Closed-Loop Rollouts</div>
-                <div class="race-sub" data-i18n="lib_roll_sub">OpenPI official protocol (replan_steps=5, 4 suites × 10 tasks × 50 states, seed=7); 2 independent runs averaged per input.</div>
+                <div class="race-sub" data-i18n="lib_roll_sub">OpenPI official protocol (replan_steps=5, 4 suites × 10 tasks × 50 states, seed=7) — FP8+NVFP4 and FP8 closed-loop success rates per suite.</div>
               </div>
             </div>
             <div class="rollout-top-right">
@@ -1118,7 +1198,7 @@
               <div class="video-meta">
                 <div class="video-row">
                   <span class="pill pill-mint" id="pill-spatial">LIBERO-SPATIAL</span>
-                  <span class="pill pill-oat" id="meta-spatial">2-Image 98.2% · 3-Image 98.8%</span>
+                  <span class="pill pill-oat" id="meta-spatial">NVFP4 97.9% · FP8 98.2%</span>
                 </div>
                 <div class="video-prompt">“Pick up the black bowl between the plate and the ramekin and place it on the plate.”</div>
               </div>
@@ -1135,7 +1215,7 @@
               <div class="video-meta">
                 <div class="video-row">
                   <span class="pill pill-peri" id="pill-object">LIBERO-OBJECT</span>
-                  <span class="pill pill-oat" id="meta-object">2-Image 98.7% · 3-Image 98.0%</span>
+                  <span class="pill pill-oat" id="meta-object">NVFP4 98.5% · FP8 98.7%</span>
                 </div>
                 <div class="video-prompt">“Pick up the alphabet soup and place it in the basket.”</div>
               </div>
@@ -1152,7 +1232,7 @@
               <div class="video-meta">
                 <div class="video-row">
                   <span class="pill pill-clay" id="pill-goal">LIBERO-GOAL</span>
-                  <span class="pill pill-oat" id="meta-goal">2-Image 97.5% · 3-Image 98.2%</span>
+                  <span class="pill pill-oat" id="meta-goal">NVFP4 97.3% · FP8 97.5%</span>
                 </div>
                 <div class="video-prompt">“Open the top drawer and put the bowl inside.”</div>
               </div>
@@ -1169,7 +1249,7 @@
               <div class="video-meta">
                 <div class="video-row">
                   <span class="pill pill-mint" id="pill-10">LIBERO-10</span>
-                  <span class="pill pill-oat" id="meta-10">2-Image 89.9% · 3-Image 90.7%</span>
+                  <span class="pill pill-oat" id="meta-10">NVFP4 93.0% · FP8 89.9%</span>
                 </div>
                 <div class="video-prompt">“Turn on the stove and put the moka pot on it.”</div>
               </div>
@@ -1184,7 +1264,7 @@
       <div class="sec-head">
         <div>
           <div class="sec-eyebrow" data-i18n="sec2_eyebrow">02 · End-to-End Latency (MAXN)</div>
-          <h2 class="sec-title" data-i18n="lat_title">Sustained &gt;30 Hz Policy Inference across 2- and 3-Image Inputs</h2>
+          <h2 class="sec-title" data-i18n="lat_title">Breaking 50 Hz (19.0 ms) with Native FP8 &amp; NVFP4</h2>
         </div>
       </div>
 
@@ -1227,29 +1307,29 @@
       <div class="sec-head">
         <div>
           <div class="sec-eyebrow" data-i18n="sec3_eyebrow">03 · Blackwell SM110 Kernel Optimization &amp; Profiling</div>
-          <h2 class="sec-title" data-i18n="arch_title">Native tcgen05 FP8 + Dual-Stream &amp; Cross-Op L2/PDL</h2>
+          <h2 class="sec-title" data-i18n="arch_title">Native tcgen05 FP8 &amp; NVFP4 + Fused 3-Stage Graph &amp; L2/PDL</h2>
         </div>
       </div>
 
       <!-- 3-Card SM110 Hardware Engineering Strip (Verified MAXN) -->
       <div class="arch-kpi-grid">
         <div class="arch-kpi ak-mint">
-          <div class="arch-kpi-eyebrow" data-i18n="ak1_eye">NATIVE TCGEN05 FP8 · FULL STACK</div>
+          <div class="arch-kpi-eyebrow" data-i18n="ak1_eye">TCGEN05 · FUSED GRAPH</div>
           <div class="arch-kpi-val" style="color:var(--pine-deep);" data-i18n="ak1_val">0 Reg Spills</div>
-          <div class="arch-kpi-lbl" data-i18n="ak1_lbl">Full-Stack Native · Zero cuBLAS/cuDNN</div>
-          <div class="arch-kpi-sub" data-i18n="ak1_sub">CuTe DSL + Gluon · Fused Act/RoPE/Quant</div>
+          <div class="arch-kpi-lbl" data-i18n="ak1_lbl">3-Stage Single Graph · 0 B D2D</div>
+          <div class="arch-kpi-sub" data-i18n="ak1_sub">2,085 Kernels · Zero cuBLAS/cuDNN</div>
         </div>
         <div class="arch-kpi ak-peri">
-          <div class="arch-kpi-eyebrow" data-i18n="ak2_eye">20-SM TOPOLOGY · DUAL-STREAM</div>
-          <div class="arch-kpi-val" style="color:var(--peri-deep);" data-i18n="ak2_val">20/20 SM Active</div>
-          <div class="arch-kpi-lbl" data-i18n="ak2_lbl">16+4 SM Dual-Cluster · Fits 6+6+8 GPC</div>
-          <div class="arch-kpi-sub" data-i18n="ak2_sub">2-CTA W-Multicast · L2 Evict &amp; Discard</div>
+          <div class="arch-kpi-eyebrow" data-i18n="ak2_eye">20-SM · PREFILL NVFP4</div>
+          <div class="arch-kpi-val" style="color:var(--peri-deep);" data-i18n="ak2_val">646 TFLOPS</div>
+          <div class="arch-kpi-lbl" data-i18n="ak2_lbl">20/20 SM Dual-Stream · 16+4 Cluster</div>
+          <div class="arch-kpi-sub" data-i18n="ak2_sub">2-CTA Multicast · Online RHT-16</div>
         </div>
         <div class="arch-kpi ak-clay">
-          <div class="arch-kpi-eyebrow" data-i18n="ak3_eye">DENOISE · CROSS-OP L2 + PDL</div>
-          <div class="arch-kpi-val" style="color:var(--clay);" data-i18n="ak3_val">−11.9% Synergy</div>
-          <div class="arch-kpi-lbl" data-i18n="ak3_lbl">10-Step CUDA Graph · 15.77 → 13.90 ms</div>
-          <div class="arch-kpi-sub" data-i18n="ak3_sub">L2 −5.4% · PDL −4.9% · FC1 −25.1%</div>
+          <div class="arch-kpi-eyebrow" data-i18n="ak3_eye">DENOISE NVFP4 · L2 + PDL</div>
+          <div class="arch-kpi-val" style="color:var(--clay);" data-i18n="ak3_val">−23.4% Synergy</div>
+          <div class="arch-kpi-lbl" data-i18n="ak3_lbl">10-Step Graph · 12.10 → 9.27 ms</div>
+          <div class="arch-kpi-sub" data-i18n="ak3_sub">L2 −9.3% · PDL −12.6% · 12.8× BF16</div>
         </div>
       </div>
 
@@ -1283,7 +1363,7 @@
       <div class="sec-head" style="margin-bottom:18px;">
         <div>
           <div class="sec-eyebrow" style="color:#1E696A;" data-i18n="sec4_eyebrow">04 · Numerical Fidelity &amp; LIBERO Closed-Loop</div>
-          <h2 class="sec-title" id="fid-title" data-i18n="fid_title">Action Cosine 0.99995+ &amp; BF16-Level LIBERO Success</h2>
+          <h2 class="sec-title" id="fid-title" data-i18n="fid_title">High Action Fidelity &amp; BF16-Level LIBERO Closed-Loop Success</h2>
         </div>
       </div>
 
@@ -1301,23 +1381,24 @@
               </svg>
               <div>
                 <div class="race-title" data-i18n="fid_card_title">Action Fidelity &amp; LIBERO Closed-Loop Success Rate</div>
-                <div class="race-sub" data-i18n="fid_card_sub"><div class="stage-sub-line"><strong>Action Fidelity:</strong> 40 held-out LIBERO cases (10/suite, fixed noise) vs PyTorch BF16 eager; both FP8 backends share the same 32-frame calibration set.</div><div class="stage-sub-line"><strong>Closed-Loop:</strong> OpenPI official LIBERO protocol (replan_steps=5, seed=7); 2 independent runs (R1 / R2) per config; BF16 from OpenPI official report.</div></div>
+                <div class="race-sub" data-i18n="fid_card_sub"><div class="stage-sub-line"><strong>Action Fidelity:</strong> 40 held-out LIBERO cases (10/suite, fixed noise) vs PyTorch BF16 eager; Denoise NVFP4 linear projections use zero offline activation calibration.</div><div class="stage-sub-line"><strong>Closed-Loop:</strong> OpenPI official LIBERO protocol (replan_steps=5, 4 suites × 10 tasks × 50 states, seed=7); 2 independent runs (R1 / R2) averaged per precision.</div></div>
               </div>
             </div>
           </div>
           <div class="f4-split-dual">
-            <div class="f4-panel" id="fid-cos-panel"></div>
-            <div class="f4-panel" id="fid-tbl-panel"></div>
+            <div class="f4-panel cos-panel" id="fid-cos-panel"></div>
+            <div class="f4-panel lib-panel" id="fid-tbl-panel"></div>
           </div>
+          <div class="fid-note" id="fid-panel-note"></div>
         </div>
       </div>
     </section>
 
-    <!-- SECTION 5: 3-STEP QUICK START, UV ENVS, ROADMAP & CITATION -->
+    <!-- SECTION 5: 3-STEP QUICK START, UV ENVS, RELEASES & CITATION -->
     <section id="quickstart">
       <div class="sec-head" style="margin-bottom:18px;">
         <div>
-          <div class="sec-eyebrow" data-i18n="sec5_eyebrow">05 · Quick Start &amp; Roadmap</div>
+          <div class="sec-eyebrow" data-i18n="sec5_eyebrow">05 · Quick Start &amp; Releases</div>
           <h2 class="sec-title" data-i18n="qs_title">Run ThorInfer in Three Steps (~5 Min)</h2>
         </div>
       </div>
@@ -1333,11 +1414,16 @@
                 <rect x="19" y="19" width="15" height="15" rx="4" fill="#C96F53"/>
               </svg>
               <div>
-                <div class="race-title" data-i18n="qs_card_title">Quick-Start Path (--pack fast)</div>
-                <div class="race-sub" data-i18n="qs_card_sub">Requires only envs/optimized + 3.42 GiB prepacked FP8 weights on Jetson AGX Thor.</div>
+                <div class="race-title" id="qs-card-title">Quick-Start Path (--pack nvfp4)</div>
+                <div class="race-sub" id="qs-card-sub">Requires only envs/optimized + 2.60 GiB prepacked FP8+NVFP4 weights on Jetson AGX Thor.</div>
               </div>
             </div>
-            <div class="qs-head-links">
+            <div class="qs-head-right">
+              <div class="lat-seg" aria-label="Weight pack selector">
+                <button class="lat-seg-btn active" data-qs-pack="nvfp4">FP8+NVFP4</button>
+                <button class="lat-seg-btn" data-qs-pack="fast">FP8</button>
+                <button class="lat-seg-btn" data-qs-pack="all">All</button>
+              </div>
               <a class="qs-link-pill" href="https://github.com/VeryHappyBeaver/ThorInfer/blob/master/docs/quick_start.md" target="_blank" rel="noopener" data-i18n="qs_full_docs">Full Docs ↗</a>
               <a class="qs-link-pill" href="https://huggingface.co/VeryHappyBeaver/ThorInfer-pi05-libero" target="_blank" rel="noopener">Hugging Face ↗</a>
             </div>
@@ -1361,7 +1447,7 @@
         <div class="code-box">
           <button class="copy-btn" data-copy="code-bib">Copy</button>
           <pre id="code-bib"><code>@software{thorinfer2026,
-  title  = {ThorInfer: Real-Time FP8 pi0.5 VLA Inference on NVIDIA Jetson AGX Thor (SM110)},
+  title  = {ThorInfer: Real-Time FP8 &amp; NVFP4 pi0.5 VLA Inference on NVIDIA Jetson AGX Thor (SM110)},
   author = {JL Zhan},
   year   = {2026},
   url    = {https://github.com/VeryHappyBeaver/ThorInfer}
@@ -1385,159 +1471,88 @@
         backends: [
           {
             id: "baseline_eager", label_en: "PyTorch BF16 (eager)", category: "baseline",
-            maxn_e2e_ms: 240.044, maxn_model_ms: 236.438,
-            maxn_e2e_stats: { p50: 240.114, p95: 242.738, std: 1.979 }
+            maxn_e2e_ms: 243.457, maxn_model_ms: 239.265,
+            maxn_e2e_stats: { p50: 243.621, p95: 247.624, std: 2.388 }
           },
           {
             id: "baseline_compile", label_en: "PyTorch BF16 (torch.compile)", category: "baseline",
-            maxn_e2e_ms: 128.298, maxn_model_ms: 124.313,
-            maxn_e2e_stats: { p50: 128.062, p95: 129.641, std: 0.668 }
+            maxn_e2e_ms: 130.999, maxn_model_ms: 126.602,
+            maxn_e2e_stats: { p50: 131.012, p95: 133.479, std: 1.488 }
           },
           {
-            id: "nvidia_trt_fp8", label_en: "NVIDIA TensorRT FP8", category: "nvidia",
-            maxn_e2e_ms: 52.130, maxn_model_ms: 51.300,
-            maxn_e2e_stats: { p50: 52.103, p95: 52.677, std: 0.335 }
+            id: "nvidia_trt_fp8", label_en: "NVIDIA TRT FP8", category: "nvidia",
+            maxn_e2e_ms: 54.0, maxn_model_ms: 53.0
           },
           {
-            id: "nvidia_trt_fp8_nvfp4_ref", label_en: "NVIDIA TRT FP8+NVFP4 (reported)", category: "nvidia_ref",
+            id: "nvidia_trt_fp8_nvfp4_ref", label_en: "NVIDIA TRT FP8+NVFP4", category: "nvidia_ref",
             maxn_e2e_ms: 48.84, maxn_model_ms: 48.08
           },
           {
             id: "ours_fp8_3cam", label_en: "ThorInfer FP8 (3-Image)", category: "ours_fp8_3cam",
-            maxn_e2e_ms: 32.158, maxn_model_ms: 31.650,
-            maxn_e2e_stats: { p50: 32.054, p95: 32.716, std: 0.533 }
+            maxn_e2e_ms: 32.501, maxn_model_ms: 31.768,
+            maxn_e2e_stats: { p50: 32.239, p95: 34.407, std: 0.740 }
           },
           {
             id: "ours_fp8_2cam", label_en: "ThorInfer FP8 (2-Image)", category: "ours_fp8_2cam",
-            maxn_e2e_ms: 27.793, maxn_model_ms: 27.158,
-            maxn_e2e_stats: { p50: 27.638, p95: 29.600, std: 0.666 }
+            maxn_e2e_ms: 27.870, maxn_model_ms: 27.362,
+            maxn_e2e_stats: { p50: 27.777, p95: 28.190, std: 0.440 }
+          },
+          {
+            id: "ours_nvfp4_3cam", label_en: "ThorInfer FP8+NVFP4 (3-Image)", category: "ours_nvfp4_3cam",
+            maxn_e2e_ms: 23.638, maxn_model_ms: 22.727,
+            maxn_e2e_stats: { p50: 24.522, p95: 25.015, std: 1.323 }
+          },
+          {
+            id: "ours_nvfp4_2cam", label_en: "ThorInfer FP8+NVFP4 (2-Image)", category: "ours_nvfp4_2cam",
+            maxn_e2e_ms: 19.002, maxn_model_ms: 18.291,
+            maxn_e2e_stats: { p50: 18.955, p95: 19.202, std: 0.154 }
           }
         ]
       },
-      ipc_loopback_maxn: { ws_overhead_ms: { mean: 0.576, p50: 0.564, p95: 0.871, std: 0.130 } },
-      action_fidelity: {
-        two_cam_pytorch_ref: { mean_cosine: 0.999998, min_cosine: 0.999989, mean_max_abs: 0.002709, worst_max_abs: 0.006994 },
-        suites: [
-          { key: "libero_spatial", label_en: "Spatial" },
-          { key: "libero_object", label_en: "Object" },
-          { key: "libero_goal", label_en: "Goal" },
-          { key: "libero_10", label_en: "LIBERO-10" }
-        ],
-        backends: [
-          {
-            id: "nvidia_trt_fp8", mean_cosine: 0.999715, min_cosine: 0.999372, mean_max_abs: 0.038936, worst_max_abs: 0.052991,
-            suites: { libero_spatial: 0.999754, libero_object: 0.999681, libero_goal: 0.999712, libero_10: 0.999712 }
-          },
-          {
-            id: "ours_fp8_3cam", mean_cosine: 0.999958, min_cosine: 0.999791, mean_max_abs: 0.014803, worst_max_abs: 0.033303,
-            suites: { libero_spatial: 0.999971, libero_object: 0.999969, libero_goal: 0.999950, libero_10: 0.999940 }
-          },
-          {
-            id: "ours_fp8_2cam", mean_cosine: 0.999957, min_cosine: 0.999793, mean_max_abs: 0.014458, worst_max_abs: 0.033381,
-            suites: { libero_spatial: 0.999967, libero_object: 0.999969, libero_goal: 0.999944, libero_10: 0.999946 }
-          }
-        ]
+      ipc_loopback_maxn: {
+        client_rtt_ms: { mean: 19.689, p50: 19.676, p95: 20.013, std: 0.191 },
+        server_infer_ms: { mean: 19.132, p50: 19.117, p95: 19.332, std: 0.094 },
+        ws_overhead_ms: { mean: 0.557, p50: 0.554, p95: 0.818, std: 0.116 },
+        nvfp4_2cam: { client_rtt_ms: { mean: 19.689 }, ws_overhead_ms: { mean: 0.557 } },
+        fp8_2cam: { client_rtt_ms: { mean: 28.455 }, ws_overhead_ms: { mean: 0.576 } }
       },
-      stage_profiling_maxn: {
-        stages: [
-          {
-            id: "encode", short_label: "Encode", subtitle: "SigLIP Vision Encoder · 27 Layers · 3×224 / 2×224",
-            reference_bf16_ms: 24.596, reference_bf16_2cam_ms: 16.402, ours_fp8_3cam_ms: 3.048, ours_fp8_2cam_ms: 2.530, graph_kernels: 193, nsys_total_ms: 2.886, nsys_total_2cam_ms: 2.585,
-            kernel_breakdown_ms: [
-              { group: "FFN (FC1+FC2)", ms: 1.335 }, { group: "QKV + O Proj", ms: 0.849 },
-              { group: "Attention", ms: 0.389 }, { group: "Norm + Quant", ms: 0.274 }, { group: "Patch / Other", ms: 0.039 }
-            ],
-            kernel_breakdown_2cam_ms: [
-              { group: "FFN (FC1+FC2)", ms: 1.268 }, { group: "QKV + O Proj", ms: 0.793 },
-              { group: "Attention", ms: 0.294 }, { group: "Norm + Quant", ms: 0.202 }, { group: "Patch / Other", ms: 0.028 }
-            ]
-          },
-          {
-            id: "prefill", short_label: "Prefill", subtitle: "PaliGemma VLM · 18 Layers · 968 / 712 Tokens",
-            reference_bf16_ms: 71.555, reference_bf16_2cam_ms: 48.502, ours_fp8_3cam_ms: 14.561, ours_fp8_2cam_ms: 10.656, graph_kernels: 224, nsys_total_ms: 15.129, nsys_total_2cam_ms: 10.637,
-            kernel_breakdown_ms: [
-              { group: "FFN (FC1+FC2)", ms: 11.823 }, { group: "QKV + O Proj", ms: 1.436 },
-              { group: "Attention", ms: 0.962 }, { group: "Norm + Quant", ms: 0.647 }, { group: "RoPE / Other", ms: 0.261 }
-            ],
-            kernel_breakdown_2cam_ms: [
-              { group: "FFN (FC1+FC2)", ms: 8.487 }, { group: "QKV + O Proj", ms: 1.049 },
-              { group: "Attention", ms: 0.503 }, { group: "Norm + Quant", ms: 0.425 }, { group: "RoPE / Other", ms: 0.173 }
-            ]
-          },
-          {
-            id: "denoise", short_label: "Denoise", subtitle: "Action Expert · 18 Layers × 10 Euler Steps",
-            reference_bf16_ms: 118.328, reference_bf16_2cam_ms: 118.600, ours_fp8_3cam_ms: 13.903, ours_fp8_2cam_ms: 13.859, graph_kernels: 1470, nsys_total_ms: 15.797, nsys_total_2cam_ms: 15.633,
-            kernel_breakdown_ms: [
-              { group: "FFN (FC1+FC2)", ms: 9.480 }, { group: "QKV + O Proj", ms: 4.098 },
-              { group: "Attention", ms: 1.554 }, { group: "Norm + Quant", ms: 0.591 }, { group: "Action / Euler", ms: 0.074 }
-            ],
-            kernel_breakdown_2cam_ms: [
-              { group: "FFN (FC1+FC2)", ms: 9.461 }, { group: "QKV + O Proj", ms: 4.103 },
-              { group: "Attention", ms: 1.401 }, { group: "Norm + Quant", ms: 0.593 }, { group: "Action / Euler", ms: 0.075 }
-            ]
-          }
-        ]
-      },
-      libero_success: {
-        protocol: { suites_count: 4, tasks_per_suite: 10, trials_per_task: 50, runs_per_config: 2, seed: 7, action_horizon: 10, replan_steps: 5, settle_steps: 10 },
-        suites: ["libero_spatial", "libero_object", "libero_goal", "libero_10"],
-        backends: [
-          {
-            id: "openpi_official", label_en: "OpenPI Official (BF16)", average: 96.85,
-            suites: { libero_spatial: 98.8, libero_object: 98.2, libero_goal: 98.0, libero_10: 92.4 }
-          },
-          {
-            id: "ours_fp8_3cam", label_en: "ThorInfer FP8 (3-Image)", average: 96.43,
-            runs: {
-              r1: { suites: { libero_spatial: 98.2, libero_object: 97.8, libero_goal: 98.0, libero_10: 89.8 }, average: 95.95, elapsed_s: 16808.8 },
-              r2: { suites: { libero_spatial: 99.4, libero_object: 98.2, libero_goal: 98.4, libero_10: 91.6 }, average: 96.90, elapsed_s: 16767.9 }
-            },
-            suites: { libero_spatial: 98.80, libero_object: 98.00, libero_goal: 98.20, libero_10: 90.70 }
-          },
-          {
-            id: "ours_fp8_2cam", label_en: "ThorInfer FP8 (2-Image)", average: 96.08,
-            runs: {
-              r1: { suites: { libero_spatial: 97.8, libero_object: 98.4, libero_goal: 97.8, libero_10: 88.6 }, average: 95.65, elapsed_s: 16558.7 },
-              r2: { suites: { libero_spatial: 98.6, libero_object: 99.0, libero_goal: 97.2, libero_10: 91.2 }, average: 96.50, elapsed_s: 16416.0 }
-            },
-            suites: { libero_spatial: 98.20, libero_object: 98.70, libero_goal: 97.50, libero_10: 89.90 }
-          }
-        ]
-      }
+      action_fidelity: {"measurement_note": "scripts/eval_cosine.py across 40 held-out LIBERO observations (10 per suite) against PyTorch BF16 eager with identical deterministic noise (seed=7 + sha256(case_id)). ThorInfer FP8 and Prefill NVFP4 share the exact same 32-frame physical-intelligence/libero calibration subset; Denoise NVFP4 linear projections use zero offline activation calibration (online RHT-16 + dynamic per-token scaling). NVIDIA Jetson AI Lab official tutorial reports cosine ≈ 0.9995 for TRT FP8 and ≈ 0.99 (single-case compare sample 0.9946) for TRT FP8+NVFP4.", "nvidia_official_reference": {"source": "nvidia_jetson_ai_lab", "reference_url": "https://www.jetson-ai-lab.com/tutorials/openpi_on_thor/#performance", "trt_fp8_cosine_approx": 0.9995, "trt_fp8_label": "≈ 0.9995 (official tutorial)", "trt_fp8_nvfp4_cosine_sample": 0.9946, "trt_fp8_nvfp4_label": "≈ 0.99 (sample 0.9946, official tutorial)"}, "two_cam_pytorch_ref": {"mean_cosine": 0.999998, "min_cosine": 0.999989, "min_cosine_case": "libero_10/task_01", "mean_max_abs": 0.002709, "worst_max_abs": 0.006994}, "suites": [{"key": "libero_spatial", "label_en": "Spatial", "label_zh": "Spatial"}, {"key": "libero_object", "label_en": "Object", "label_zh": "Object"}, {"key": "libero_goal", "label_en": "Goal", "label_zh": "Goal"}, {"key": "libero_10", "label_en": "LIBERO-10", "label_zh": "LIBERO-10"}], "backends": [{"id": "ours_fp8_3cam", "label_en": "ThorInfer FP8 (3-Image)", "label_zh": "ThorInfer FP8（三路图像）", "category": "ours_fp8_3cam", "precision": "fp8", "status": "verified", "mean_cosine": 0.999958, "min_cosine": 0.999791, "min_cosine_case": "libero_goal/task_04", "mean_max_abs": 0.014803, "worst_max_abs": 0.033303, "worst_max_abs_case": "libero_goal/task_04", "suites": {"libero_spatial": 0.999971, "libero_object": 0.999969, "libero_goal": 0.99995, "libero_10": 0.99994}}, {"id": "ours_fp8_2cam", "label_en": "ThorInfer FP8 (2-Image)", "label_zh": "ThorInfer FP8（双路图像）", "category": "ours_fp8_2cam", "precision": "fp8", "status": "verified", "mean_cosine": 0.999957, "min_cosine": 0.999793, "min_cosine_case": "libero_goal/task_04", "mean_max_abs": 0.014391, "worst_max_abs": 0.033381, "worst_max_abs_case": "libero_goal/task_04", "suites": {"libero_spatial": 0.999967, "libero_object": 0.999969, "libero_goal": 0.999944, "libero_10": 0.999946}, "vs_two_cam_pytorch_ref": {"mean_cosine": 0.999957, "min_cosine": 0.999791, "mean_max_abs": 0.014613}}, {"id": "ours_nvfp4_3cam", "label_en": "ThorInfer FP8+NVFP4 (3-Image)", "label_zh": "ThorInfer FP8+NVFP4（三路图像）", "category": "ours_nvfp4_3cam", "precision": "fp8+nvfp4", "status": "verified", "mean_cosine": 0.999776, "min_cosine": 0.999281, "min_cosine_case": "libero_spatial/task_08", "mean_max_abs": 0.029706, "worst_max_abs": 0.051376, "worst_max_abs_case": "libero_spatial/task_08", "suites": {"libero_spatial": 0.999768, "libero_object": 0.999814, "libero_goal": 0.999811, "libero_10": 0.999713}}, {"id": "ours_nvfp4_2cam", "label_en": "ThorInfer FP8+NVFP4 (2-Image)", "label_zh": "ThorInfer FP8+NVFP4（双路图像）", "category": "ours_nvfp4_2cam", "precision": "fp8+nvfp4", "status": "verified", "mean_cosine": 0.999754, "min_cosine": 0.999325, "min_cosine_case": "libero_spatial/task_08", "mean_max_abs": 0.031056, "worst_max_abs": 0.053751, "worst_max_abs_case": "libero_object/task_01", "suites": {"libero_spatial": 0.999765, "libero_object": 0.999755, "libero_goal": 0.999821, "libero_10": 0.999673}, "vs_two_cam_pytorch_ref": {"mean_cosine": 0.999757, "min_cosine": 0.999342, "mean_max_abs": 0.031029}}]},
+      stage_profiling_maxn: {"measurement_note": "Standalone per-stage timing on Jetson AGX Thor in stock MAXN (ID 0: 20 SM / GPC 1.575 GHz / EMC 4.266 GHz / 14 CPU @ 2.601 GHz; CUDA Graph on, PDL=1, L2_PREFETCH=1, L2 flushed, warmup=10, iterations=50). Kernel share breakdown from NSYS CUDA Graph node tracing (CUDA Graph on, PDL=0, L2_PREFETCH=0, 30 steady-state calls median, 0 clock dips; Prefill dual-stream concurrent Main/Side ops use true concurrent wall span [min(start), max(end)]). Fused 3-stage CUDA Graph verified via NSYS with FUSED_GRAPH=1, PDL=1, L2_PREFETCH=1.", "fused_graph_maxn": {"in_graph_kernels_nvfp4": 2085, "stage_kernel_composition_nvfp4": "193 Encode + 241 Prefill + 1 Prepare + 1,650 Denoise", "unique_graph_ids_per_iter": 1, "in_graph_d2d_bytes": 0, "nvfp4_3cam_graph_span_median_ms": 21.501, "nvfp4_3cam_graph_span_mean_ms": 22.4, "nvfp4_2cam_graph_span_median_ms": 18.427, "nvfp4_2cam_graph_span_mean_ms": 18.435}, "stages": [{"id": "encode", "label_en": "Encode\n(SigLIP 27L, 3x224 / 2x224)", "short_label": "Encode", "reference_bf16_ms": 24.596, "reference_bf16_2cam_ms": 16.402, "ours_fp8_3cam_ms": 3.048, "ours_fp8_2cam_ms": 2.53, "ref_cosine_3cam": 0.999989, "ref_cosine_2cam": 0.999989, "graph_kernels": 193, "nsys_total_ms": 2.886, "nsys_total_2cam_ms": 2.585, "highlights": "2-CTA Cluster full-X residency + 3-way W multicast + S-major D=80 Attn (3.05 ms, 8.07x vs BF16)", "highlights_img2": "20-SM 2-CTA QKV/O + 1-CTA FC2 2-way W multicast + S-major D=80 Attn (2.53 ms, 6.48x vs BF16)", "kernel_breakdown_ms": [{"group": "FFN (FC1+FC2)", "ms": 1.335}, {"group": "QKV + O Proj", "ms": 0.849}, {"group": "Attention", "ms": 0.389}, {"group": "Norm + Quant", "ms": 0.274}, {"group": "Patch / Other", "ms": 0.039}], "kernel_breakdown_2cam_ms": [{"group": "FFN (FC1+FC2)", "ms": 1.268}, {"group": "QKV + O Proj", "ms": 0.793}, {"group": "Attention", "ms": 0.294}, {"group": "Norm + Quant", "ms": 0.202}, {"group": "Patch / Other", "ms": 0.028}], "nvfp4_stage_precision": "fp8", "reference_bf16_nvfp4_run_ms": 24.713, "reference_bf16_nvfp4_run_2cam_ms": 16.605, "ours_nvfp4_3cam_ms": 3.021, "ours_nvfp4_2cam_ms": 2.563, "ref_cosine_nvfp4_3cam": 0.999989, "ref_cosine_nvfp4_2cam": 0.999989, "graph_kernels_nvfp4": 193, "nsys_total_nvfp4_ms": 2.886, "nsys_total_nvfp4_2cam_ms": 2.585, "highlights_nvfp4": "Kept in FP8 (SigLIP 27L) to protect visual fidelity: 2-CTA Cluster full-X residency + 3-way W multicast (3.02 ms, 8.18x vs BF16)", "highlights_nvfp4_img2": "Kept in FP8 (SigLIP 27L): 20-SM 2-CTA QKV/O + 1-CTA FC2 2-way W multicast (2.56 ms, 6.48x vs BF16)", "kernel_breakdown_nvfp4_ms": [{"group": "FFN (FC1+FC2)", "ms": 1.335}, {"group": "QKV + O Proj", "ms": 0.849}, {"group": "Attention", "ms": 0.389}, {"group": "Norm + Quant", "ms": 0.274}, {"group": "Patch / Other", "ms": 0.039}], "kernel_breakdown_nvfp4_2cam_ms": [{"group": "FFN (FC1+FC2)", "ms": 1.268}, {"group": "QKV + O Proj", "ms": 0.793}, {"group": "Attention", "ms": 0.294}, {"group": "Norm + Quant", "ms": 0.202}, {"group": "Patch / Other", "ms": 0.028}]}, {"id": "prefill", "label_en": "Prefill\n(PaliGemma 18L, 968 / 712 tok)", "short_label": "Prefill", "reference_bf16_ms": 71.555, "reference_bf16_2cam_ms": 48.502, "ours_fp8_3cam_ms": 14.561, "ours_fp8_2cam_ms": 10.656, "ref_cosine_3cam": 0.999966, "ref_cosine_2cam": 0.999991, "graph_kernels": 224, "nsys_total_ms": 15.129, "nsys_total_2cam_ms": 10.637, "highlights": "20-SM 16+4 SM dual-stream W multicast FC1/FC2 (300.3 TFLOPS concurrent) + CCTL.E.RML2 dead-line discard + 2-CTA Prefill Attn", "highlights_img2": "20-SM dual-stream (2,3,1)x3+(2,1,1)x1 FC1/FC2 + 2-CTA KV-resident Attn (10.66 ms, 4.55x vs BF16)", "kernel_breakdown_ms": [{"group": "FFN (FC1+FC2)", "ms": 11.823}, {"group": "QKV + O Proj", "ms": 1.436}, {"group": "Attention", "ms": 0.962}, {"group": "Norm + Quant", "ms": 0.647}, {"group": "RoPE / Other", "ms": 0.261}], "kernel_breakdown_2cam_ms": [{"group": "FFN (FC1+FC2)", "ms": 8.487}, {"group": "QKV + O Proj", "ms": 1.049}, {"group": "Attention", "ms": 0.503}, {"group": "Norm + Quant", "ms": 0.425}, {"group": "RoPE / Other", "ms": 0.173}], "nvfp4_stage_precision": "fp8+nvfp4", "reference_bf16_nvfp4_run_ms": 72.405, "reference_bf16_nvfp4_run_2cam_ms": 49.23, "ours_nvfp4_3cam_ms": 10.292, "ours_nvfp4_2cam_ms": 6.744, "ref_cosine_nvfp4_3cam": 0.999909, "ref_cosine_nvfp4_2cam": 0.999925, "graph_kernels_nvfp4": 241, "nsys_total_nvfp4_ms": 9.033, "nsys_total_nvfp4_2cam_ms": 6.687, "nsys_span_median_nvfp4_ms": 9.039, "nsys_span_median_nvfp4_2cam_ms": 6.704, "highlights_nvfp4": "FFN FC1/FC2 W4A4 NVFP4 16+4 SM dual-stream (561.1 / 645.9 TFLOPS concurrent) + online RHT-16 + CCTL.E.RML2 + FP8 Attn (10.29 ms, 7.04x vs BF16)", "highlights_nvfp4_img2": "FFN FC1/FC2 W4A4 NVFP4 dual-stream (2,3,1)x3+(2,1,1)x1 + PTX 9.1 F2FP quant + FP8 Attn (6.74 ms, 7.30x vs BF16)", "kernel_breakdown_nvfp4_ms": [{"group": "FFN (FC1+FC2)", "ms": 6.011}, {"group": "QKV + O Proj", "ms": 1.111}, {"group": "Attention", "ms": 0.649}, {"group": "Norm + Quant", "ms": 1.017}, {"group": "RoPE / Other", "ms": 0.245}], "kernel_breakdown_nvfp4_2cam_ms": [{"group": "FFN (FC1+FC2)", "ms": 4.544}, {"group": "QKV + O Proj", "ms": 0.877}, {"group": "Attention", "ms": 0.365}, {"group": "Norm + Quant", "ms": 0.769}, {"group": "RoPE / Other", "ms": 0.132}]}, {"id": "denoise", "label_en": "Denoise\n(Expert 18L x 10 steps)", "short_label": "Denoise", "reference_bf16_ms": 118.328, "reference_bf16_2cam_ms": 118.6, "ours_fp8_3cam_ms": 13.903, "ours_fp8_2cam_ms": 13.859, "ref_cosine_3cam": 0.999986, "ref_cosine_2cam": 0.999985, "graph_kernels": 1470, "nsys_total_ms": 15.797, "nsys_total_2cam_ms": 15.633, "highlights": "Single-Graph 10-step (1,470 kernels) + PDL + LN1/Joint/LN2 cross-op L2 prefetch (-11.9% combined vs base)", "highlights_img2": "Unified parameterized 2-Image/3-Image pipeline (KV_SPLITS=3, 13.86 ms, 8.56x vs BF16)", "kernel_breakdown_ms": [{"group": "FFN (FC1+FC2)", "ms": 9.48}, {"group": "QKV + O Proj", "ms": 4.098}, {"group": "Attention", "ms": 1.554}, {"group": "Norm + Quant", "ms": 0.591}, {"group": "Action / Euler", "ms": 0.074}], "kernel_breakdown_2cam_ms": [{"group": "FFN (FC1+FC2)", "ms": 9.461}, {"group": "QKV + O Proj", "ms": 4.103}, {"group": "Attention", "ms": 1.401}, {"group": "Norm + Quant", "ms": 0.593}, {"group": "Action / Euler", "ms": 0.075}], "nvfp4_stage_precision": "nvfp4", "reference_bf16_nvfp4_run_ms": 117.53, "reference_bf16_nvfp4_run_2cam_ms": 117.131, "ours_nvfp4_3cam_ms": 9.44, "ours_nvfp4_2cam_ms": 9.266, "ref_cosine_nvfp4_3cam": 0.999877, "ref_cosine_nvfp4_2cam": 0.999879, "graph_kernels_nvfp4": 1650, "nsys_total_nvfp4_ms": 12.3, "nsys_total_nvfp4_2cam_ms": 12.115, "nsys_span_median_nvfp4_ms": 12.412, "nsys_span_median_nvfp4_2cam_ms": 12.207, "highlights_nvfp4": "All-4-proj (QKV/O/FC1/FC2) x 18L W4A4 NVFP4 (zero offline act calib, online RHT-16) + Single-Graph 1,650 kernels + PDL/L2 (-23.12% vs base, 12.45x vs BF16)", "highlights_nvfp4_img2": "Unified 2/3-Image NVFP4 10-step Graph (KV_SPLITS=3) + PDL/L2 (-23.37% vs base, 9.27 ms, 12.64x vs BF16)", "kernel_breakdown_nvfp4_ms": [{"group": "FFN (FC1+FC2)", "ms": 5.827}, {"group": "QKV + O Proj", "ms": 2.877}, {"group": "Attention", "ms": 1.805}, {"group": "Norm + Quant", "ms": 1.715}, {"group": "Action / Euler", "ms": 0.076}], "kernel_breakdown_nvfp4_2cam_ms": [{"group": "FFN (FC1+FC2)", "ms": 5.834}, {"group": "QKV + O Proj", "ms": 2.845}, {"group": "Attention", "ms": 1.645}, {"group": "Norm + Quant", "ms": 1.715}, {"group": "Action / Euler", "ms": 0.076}]}]},
+      libero_success: {"protocol": {"suites_count": 4, "tasks_per_suite": 10, "trials_per_task": 50, "runs_per_config": 2, "seed": 7, "action_horizon": 10, "replan_steps": 5, "settle_steps": 10}, "measurement_note": "Standard LIBERO closed-loop protocol per run: 4 suites x 10 tasks x 50 fixed initial states (action_horizon=10, replan_steps=5, settle_steps=10, seed=7). FP8 and FP8+NVFP4 were each independently evaluated for 2 full runs (R1, R2) with zero crashes or anomalies; OpenPI BF16 baseline is cited from the official OpenPI LIBERO benchmark.", "suites": ["libero_spatial", "libero_object", "libero_goal", "libero_10"], "backends": [{"id": "openpi_official", "label_en": "OpenPI Official (BF16)", "label_zh": "OpenPI 官方 BF16", "status": "reference", "reference_url": "https://github.com/Physical-Intelligence/openpi/blob/215abfb217dbac7d5f1273282331b9b1866c0479/examples/libero/README.md#results", "suites": {"libero_spatial": 98.8, "libero_object": 98.2, "libero_goal": 98.0, "libero_10": 92.4}, "average": 96.85}, {"id": "ours_fp8_3cam", "label_en": "ThorInfer FP8 (3-Image)", "label_zh": "ThorInfer FP8（三路图像）", "status": "verified", "runs": {"r1": {"suites": {"libero_spatial": 98.2, "libero_object": 97.8, "libero_goal": 98.0, "libero_10": 89.8}, "average": 95.95, "elapsed_s": 16808.8}, "r2": {"suites": {"libero_spatial": 99.4, "libero_object": 98.2, "libero_goal": 98.4, "libero_10": 91.6}, "average": 96.9, "elapsed_s": 16767.9}}, "suites": {"libero_spatial": 98.8, "libero_object": 98.0, "libero_goal": 98.2, "libero_10": 90.7}, "average": 96.43}, {"id": "ours_fp8_2cam", "label_en": "ThorInfer FP8 (2-Image)", "label_zh": "ThorInfer FP8（双路图像）", "status": "verified", "runs": {"r1": {"suites": {"libero_spatial": 97.8, "libero_object": 98.4, "libero_goal": 97.8, "libero_10": 88.6}, "average": 95.65, "elapsed_s": 16558.7}, "r2": {"suites": {"libero_spatial": 98.6, "libero_object": 99.0, "libero_goal": 97.2, "libero_10": 91.2}, "average": 96.5, "elapsed_s": 16416.0}}, "suites": {"libero_spatial": 98.2, "libero_object": 98.7, "libero_goal": 97.5, "libero_10": 89.9}, "average": 96.08}, {"id": "ours_nvfp4_2cam", "label_en": "ThorInfer FP8+NVFP4 (2-Image)", "label_zh": "ThorInfer FP8+NVFP4（双路图像）", "precision": "fp8+nvfp4", "status": "verified", "runs": {"r1": {"suites": {"libero_spatial": 98.2, "libero_object": 98.0, "libero_goal": 97.2, "libero_10": 92.8}, "average": 96.55, "elapsed_s": 2586.8, "workers": 8}, "r2": {"suites": {"libero_spatial": 97.6, "libero_object": 99.0, "libero_goal": 97.4, "libero_10": 93.2}, "average": 96.8, "elapsed_s": 3461.8, "workers": 5}}, "suites": {"libero_spatial": 97.9, "libero_object": 98.5, "libero_goal": 97.3, "libero_10": 93.0}, "average": 96.68}]}
     };
 
     const I18N = {
       en: {
         nav_rollouts: "Rollouts", nav_benchmarks: "Benchmarks", nav_fidelity: "Fidelity & LIBERO", nav_arch: "SM110 Kernels", nav_qs: "Quick Start",
         hero_badge: "NVIDIA Jetson AGX Thor · Blackwell SM110 · Open-Source VLA Inference",
-        hero_sub: 'Hardware-native Blackwell SM110 FP8 runtime for π0.5 Vision-Language-Action control',
+        hero_sub: 'Hardware-native Blackwell SM110 FP8 &amp; NVFP4 runtime for π0.5 Vision-Language-Action control',
         cta_qs: "Quick Start ↓", cta_hf: "Hugging Face Weights ↗", cta_gh: "GitHub Repository ↗",
         sec1_eyebrow: "01 · Closed-Loop Visual Showcase",
         roll_title: "Inference Pacing Simulation & Verified LIBERO Rollouts",
         race_hdr_title: "ThorInfer · 30 Hz & 20 Hz Continuous Replanning Simulation (MAXN)",
         race_hdr_sub: "Reference rollout: libero_spatial/task_00 (replan=1, 80 steps to success, 3rd-person + wrist)",
         lib_roll_title: "LIBERO 4-Suite Closed-Loop Rollouts",
-        lib_roll_sub: "OpenPI official protocol (replan_steps=5, 4 suites × 10 tasks × 50 states, seed=7); 2 independent runs averaged per input.",
+        lib_roll_sub: "OpenPI official protocol (replan_steps=5, 4 suites × 10 tasks × 50 states, seed=7) — FP8+NVFP4 and FP8 closed-loop success rates per suite.",
         cam_3rd: "3rd-Person", cam_wrist: "Wrist Cam",
         sec2_eyebrow: "02 · End-to-End Latency (MAXN)",
-        lat_title: "Sustained &gt;30 Hz Policy Inference across 2- and 3-Image Inputs",
+        lat_title: "Breaking 50 Hz (19.0 ms) with Native FP8 &amp; NVFP4",
         lat_card_title: "Multi-Backend Latency &amp; Inference Rate (MAXN)",
         lat_card_sub: "Jetson AGX Thor (MAXN), pi05_libero (10-step denoise, action_horizon=10, 200-iter mean); Rate = 1000 / latency.",
         sec3_eyebrow: "03 · Blackwell SM110 Kernel Optimization &amp; Profiling",
-        arch_title: "Native tcgen05 FP8 + Dual-Stream &amp; Cross-Op L2/PDL",
-        ak1_eye: "NATIVE TCGEN05 FP8 · FULL STACK", ak1_val: "0 Reg Spills", ak1_lbl: "Full-Stack Native · Zero cuBLAS/cuDNN", ak1_sub: "CuTe DSL + Gluon · Fused Act/RoPE/Quant",
-        ak2_eye: "20-SM TOPOLOGY · DUAL-STREAM", ak2_val: "20/20 SM Active", ak2_lbl: "16+4 SM Dual-Cluster · Fits 6+6+8 GPC", ak2_sub: "2-CTA W-Multicast · L2 Evict &amp; Discard",
-        ak3_eye: "DENOISE · CROSS-OP L2 + PDL", ak3_val: "−11.9% Synergy", ak3_lbl: "10-Step CUDA Graph · 15.77 → 13.90 ms", ak3_sub: "L2 −5.4% · PDL −4.9% · FC1 −25.1%",
+        arch_title: "Native tcgen05 FP8 &amp; NVFP4 + Fused 3-Stage Graph &amp; L2/PDL",
+        ak1_eye: "TCGEN05 · FUSED GRAPH", ak1_val: "0 Reg Spills", ak1_lbl: "3-Stage Single Graph · 0 B D2D", ak1_sub: "2,085 Kernels · Zero cuBLAS/cuDNN",
+        ak2_eye: "20-SM · PREFILL NVFP4", ak2_val: "646 TFLOPS", ak2_lbl: "20/20 SM Dual-Stream · 16+4 Cluster", ak2_sub: "2-CTA Multicast · Online RHT-16",
+        ak3_eye: "DENOISE NVFP4 · L2 + PDL", ak3_val: "−23.4% Synergy", ak3_lbl: "10-Step Graph · 12.10 → 9.27 ms", ak3_sub: "L2 −9.3% · PDL −12.6% · 12.8× BF16",
         stage_card_title: "Stage Latency &amp; Kernel Time Breakdown (MAXN)",
-        stage_card_sub: '<div class="stage-sub-line"><strong>Stage Latency:</strong> Per-stage standalone benchmarks on Jetson AGX Thor (MAXN, GPC 1.575 / EMC 4.266 GHz) with CUDA Graph, PDL &amp; L2 prefetch.</div><div class="stage-sub-line"><strong>Kernel Share:</strong> Same setup via NSYS (30-call median, CUDA Graph on, PDL &amp; L2 prefetch off; Prefill dual-stream uses concurrent span [min(start), max(end)]).</div>',
+        stage_card_sub: '<div class="stage-sub-line"><strong>Stage Latency:</strong> Per-stage standalone benchmarks in stock MAXN (GPC 1.575 / EMC 4.266 GHz) with CUDA Graph, PDL &amp; L2 prefetch.</div><div class="stage-sub-line"><strong>Kernel Share:</strong> Same setup via NSYS (30-call median, Graph on, PDL &amp; L2 off; Prefill dual-stream uses concurrent wall span).</div>',
         sec4_eyebrow: "04 · Numerical Fidelity & LIBERO Closed-Loop",
-        fid_title: "Action Cosine 0.99995+ &amp; BF16-Level LIBERO Success",
+        fid_title: "High Action Fidelity &amp; BF16-Level LIBERO Closed-Loop Success",
         fid_card_title: "Action Fidelity &amp; LIBERO Closed-Loop Success Rate",
-        fid_card_sub: '<div class="stage-sub-line"><strong>Action Fidelity:</strong> 40 held-out LIBERO cases (10/suite, fixed noise) vs PyTorch BF16 eager; both FP8 backends share the same 32-frame calibration set.</div><div class="stage-sub-line"><strong>Closed-Loop:</strong> OpenPI official LIBERO protocol (replan_steps=5, seed=7); 2 independent runs (R1 / R2) per config; BF16 from OpenPI official report.</div>',
-        sec5_eyebrow: "05 · Quick Start & Roadmap",
+        fid_card_sub: '<div class="stage-sub-line"><strong>Action Fidelity:</strong> 40 held-out LIBERO cases (10/suite, fixed noise) vs PyTorch BF16 eager; Denoise NVFP4 linear projections use zero offline activation calibration.</div><div class="stage-sub-line"><strong>Closed-Loop:</strong> OpenPI official LIBERO protocol (replan_steps=5, 4 suites × 10 tasks × 50 states, seed=7); 2 independent runs (R1 / R2) averaged per precision.</div>',
+        sec5_eyebrow: "05 · Quick Start & Releases",
         qs_title: "Run ThorInfer in Three Steps (~5 Min)",
-        qs_card_title: "Quick-Start Path (--pack fast)",
-        qs_card_sub: "Requires only envs/optimized + 3.42 GiB prepacked FP8 weights on Jetson AGX Thor.",
+        qs_card_title: "Quick-Start Path (--pack nvfp4)",
+        qs_card_sub: "Requires only envs/optimized + 2.60 GiB prepacked FP8+NVFP4 weights on Jetson AGX Thor.",
         qs_full_docs: "Full Docs ↗",
         cite_hdr: "Citation · BibTeX", cite_lic: "Apache-2.0 License",
         footer_brand: "<strong>ThorInfer</strong> · NVIDIA Jetson AGX Thor (SM110) · Real-Time π0.5 VLA Inference",
@@ -1546,34 +1561,34 @@
       zh: {
         nav_rollouts: "实测演示", nav_benchmarks: "延迟与频率", nav_fidelity: "精度与闭环", nav_arch: "SM110 算子", nav_qs: "快速开始",
         hero_badge: "NVIDIA Jetson AGX Thor · Blackwell SM110 · 开源 VLA 实时推理",
-        hero_sub: '面向 NVIDIA Blackwell SM110 深度定制的 π0.5 原生 FP8 推理实现',
+        hero_sub: '面向 NVIDIA Blackwell SM110 深度定制的 π0.5 原生 FP8 &amp; NVFP4 实时推理实现',
         cta_qs: "快速开始 ↓", cta_hf: "Hugging Face 权重 ↗", cta_gh: "GitHub 仓库 ↗",
         sec1_eyebrow: "01 · 闭环视觉实测",
         roll_title: "推理速度模拟对比 & LIBERO 闭环实录",
         race_hdr_title: "ThorInfer · MAXN 下 30 Hz 与 20 Hz 连续重规划模拟对比",
         race_hdr_sub: "参考轨迹：libero_spatial/task_00（replan=1，80 步完成任务，第三视角 + 腕部相机）",
         lib_roll_title: "LIBERO 四套件闭环实录",
-        lib_roll_sub: "OpenPI 官方协议（replan_steps=5，4 套件 × 10 任务 × 50 初始状态，seed=7），双/三路图像各独立测 2 轮取均值",
+        lib_roll_sub: "遵循 OpenPI 官方协议（replan_steps=5，4 套件 × 10 任务 × 50 初始状态，seed=7），展示各套件 FP8+NVFP4 与 FP8 闭环成功率。",
         cam_3rd: "第三视角", cam_wrist: "腕部相机",
         sec2_eyebrow: "02 · 端到端推理延迟（MAXN）",
-        lat_title: "全配置稳定运行于 30 Hz 以上，较 TensorRT FP8 最高提速 1.88×",
+        lat_title: "原生 FP8+NVFP4 突破 50 Hz（19.0 ms），同精度领先 TensorRT 最高 2.57×",
         lat_card_title: "多后端延迟与推理频率对照（MAXN）",
         lat_card_sub: "Jetson AGX Thor 出厂 MAXN，pi05_libero（10 步去噪，action_horizon=10，200 次均值），推理频率 = 1000 / 延迟",
         sec3_eyebrow: "03 · Blackwell SM110 算子优化与性能剖析",
-        arch_title: "原生 tcgen05 FP8 + 异构双流与跨算子 L2/PDL 优化",
-        ak1_eye: "原生 TCGEN05 FP8 · 全链路", ak1_val: "0 寄存器溢出", ak1_lbl: "全链路原生构建 · 零 cuBLAS/cuDNN 回退", ak1_sub: "CuTe DSL + Gluon · 融合激活/RoPE/量化",
-        ak2_eye: "20-SM 拓扑 · 异构双流并发", ak2_val: "20/20 SM 满载", ak2_lbl: "16+4 SM 异构双簇 · 适配 6+6+8 GPC", ak2_sub: "2-CTA W-Multicast · L2 Evict &amp; Discard",
-        ak3_eye: "DENOISE · 跨算子 L2 + PDL", ak3_val: "−11.9% 协同降延", ak3_lbl: "10 步单次 Graph 发射 · 15.77 → 13.90 ms", ak3_sub: "L2 预取 −5.4% · PDL −4.9% · FC1 −25.1%",
+        arch_title: "原生 tcgen05 FP8/NVFP4 + 三阶段融合单图与跨算子 L2/PDL",
+        ak1_eye: "TCGEN05 · 融合单图", ak1_val: "0 寄存器溢出", ak1_lbl: "三阶段融合单图 · 图内零 D2D", ak1_sub: "2,085 核 · 零 cuBLAS/cuDNN",
+        ak2_eye: "20-SM · PREFILL NVFP4", ak2_val: "646 TFLOPS", ak2_lbl: "20/20 SM 异构双流 · 16+4 簇", ak2_sub: "2-CTA 广播 · 在线 RHT-16",
+        ak3_eye: "DENOISE NVFP4 · L2 + PDL", ak3_val: "−23.4% 协同降延", ak3_lbl: "10 步单图 · 12.10 → 9.27 ms", ak3_sub: "L2 −9.3% · PDL −12.6% · 12.8× BF16",
         stage_card_title: "各阶段独立耗时与算子占比剖析（MAXN）",
-        stage_card_sub: '<div class="stage-sub-line"><strong>各阶段独立耗时：</strong>Encode / Prefill / Denoise 各自独立实测（Jetson AGX Thor 出厂 MAXN，GPC 1.575 GHz / EMC 4.266 GHz），开启 CUDA Graph + PDL + L2 预取。</div><div class="stage-sub-line"><strong>算子占比：</strong>同环境 NSYS 30 次稳态中位数，开启 CUDA Graph，关闭 PDL 和 L2 预取以拆分各算子耗时；Prefill 异构双流按并发时间窗 [min(start), max(end)] 统计。</div>',
+        stage_card_sub: '<div class="stage-sub-line"><strong>各阶段独立耗时：</strong>Encode / Prefill / Denoise 独立实测（MAXN，GPC 1.575 / EMC 4.266 GHz），开启 CUDA Graph + PDL + L2 预取。</div><div class="stage-sub-line"><strong>算子占比：</strong>同环境 NSYS 30 次稳态中位数（开启 Graph，关闭 PDL 与 L2 预取以拆解算子耗时；Prefill 双流按并发窗口统计）。</div>',
         sec4_eyebrow: "04 · 动作保真度与 LIBERO 闭环验证",
-        fid_title: "动作余弦超 0.99995，LIBERO 四套件闭环成功率与 BF16 基线持平",
+        fid_title: "高保真动作输出，LIBERO 四套件闭环成功率与 BF16 基线持平",
         fid_card_title: "动作保真度与 LIBERO 闭环成功率对照",
-        fid_card_sub: '<div class="stage-sub-line"><strong>动作保真度：</strong>40 组 LIBERO 留出观测（每套件 10 组，固定噪声种子）与 PyTorch BF16 逐帧对比；两 FP8 后端共用同源 32 帧校准集。</div><div class="stage-sub-line"><strong>闭环成功率：</strong>遵循 OpenPI 官方协议（replan_steps=5，seed=7），双/三路图像各独立评测 2 轮（R1 / R2），BF16 为官方报告值。</div>',
-        sec5_eyebrow: "05 · 快速开始与版本规划",
+        fid_card_sub: '<div class="stage-sub-line"><strong>动作保真度：</strong>40 组 LIBERO 留出观测（每套件 10 组，固定噪声种子）与 PyTorch BF16 逐帧对比；Denoise NVFP4 线性投影零离线激活校准。</div><div class="stage-sub-line"><strong>闭环成功率：</strong>遵循 OpenPI 官方协议（replan_steps=5，4 套件 × 10 任务 × 50 初始状态，seed=7），FP8 与 FP8+NVFP4 各独立评测 2 轮（R1 / R2）。</div>',
+        sec5_eyebrow: "05 · 快速开始与版本演进",
         qs_title: "三步上手 ThorInfer，5 分钟完成验证",
-        qs_card_title: "快速体验路径（--pack fast）",
-        qs_card_sub: "仅需 envs/optimized 单环境与 3.42 GiB 预打包 FP8 权重，在 Jetson AGX Thor 上即装即测。",
+        qs_card_title: "快速体验路径（--pack nvfp4）",
+        qs_card_sub: "仅需 envs/optimized 单环境与 2.60 GiB 预打包 FP8+NVFP4 权重，在 Jetson AGX Thor 上即装即测。",
         qs_full_docs: "完整文档 ↗",
         cite_hdr: "引用 · BibTeX", cite_lic: "Apache-2.0 开源协议",
         footer_brand: "<strong>ThorInfer</strong> · NVIDIA Jetson AGX Thor (SM110) · 实时 π0.5 VLA 推理实现",
@@ -1582,7 +1597,7 @@
     };
 
     let DATA = FALLBACK_DATA;
-    const state = { lang: "en", power: "maxn", metric: "e2e", stage: "encode", diag: "encode", qsTab: "fast", playing: true };
+    const state = { lang: "en", power: "maxn", metric: "e2e", racePrec: "nvfp4", stage: "encode", diag: "encode", qsTab: "nvfp4", playing: true };
 
     const COLOR_MAP = {
       baseline: ["#D7DDD5", "#1D2825"],
@@ -1599,10 +1614,9 @@
       "Others": "#D3D9D7"
     };
     const STAGE_PAL = {
-      bf16_3c: "#B5C0BA", bf16_3c_txt: "#5C6863",
-      bf16_2c: "#D5DDD9", bf16_2c_txt: "#7A8681",
-      fp8_3c: "#3D9A9B",  fp8_3c_txt: "#1E696A",
-      fp8_2c: "#E9B44C",  fp8_2c_txt: "#A67617"
+      bf16: "#B5C0BA", bf16_txt: "#5C6863",
+      fp8:  "#3D9A9B", fp8_txt:  "#1B4E4F",
+      nv4:  "#C96F53", nv4_txt:  "#7A3520"
     };
     function mapKernelGroup(raw) {
       if (raw === "FFN (FC1+FC2)") return "FFN (FC1+FC2)";
@@ -1611,93 +1625,105 @@
       return "Others";
     }
 
+    const LAT_DISPLAY_IDS = [
+      "baseline_eager",
+      "baseline_compile",
+      "nvidia_trt_fp8",
+      "nvidia_trt_fp8_nvfp4_ref",
+      "ours_fp8_2cam",
+      "ours_nvfp4_2cam"
+    ];
     const LAT_STYLE = {
-      baseline_eager:           { lblEn: "PyTorch BF16 (eager)",   lblZh: "PyTorch BF16 (eager)",   col: "#B5C0BA", cls: "",        chip: "" },
-      baseline_compile:         { lblEn: "PyTorch (compile)",      lblZh: "PyTorch (compile)",      col: "#CFD7D3", cls: "",        chip: "" },
-      nvidia_trt_fp8:           { lblEn: "NVIDIA TRT FP8",         lblZh: "NVIDIA TRT FP8",         col: "#E08882", cls: "trt",     chip: "c-coral" },
-      nvidia_trt_fp8_nvfp4_ref: { lblEn: "TRT FP8+NVFP4*",         lblZh: "TRT FP8+NVFP4*",         col: "#E8B1AD", cls: "trt",     chip: "c-coral", dashed: true },
-      ours_fp8_3cam:            { lblEn: "ThorInfer FP8 (3-Image)", lblZh: "ThorInfer FP8（三路图像）", col: "#3D9A9B", cls: "hero-3c", chip: "c-teal" },
-      ours_fp8_2cam:            { lblEn: "ThorInfer FP8 (2-Image)", lblZh: "ThorInfer FP8（双路图像）", col: "#E9B44C", cls: "hero-2c", chip: "c-gold" }
+      baseline_eager:           { lbl: "PyTorch BF16 (eager)", col: "#B5C0BA", cls: "",         chip: "",        valCol: "#5C6863", trCls: ""     },
+      baseline_compile:         { lbl: "PyTorch (compile)",    col: "#CFD7D3", cls: "",         chip: "",        valCol: "#5C6863", trCls: ""     },
+      nvidia_trt_fp8:           { lbl: "NVIDIA TRT FP8",       col: "#E08882", cls: "trt",      chip: "c-coral", valCol: "#8F3E38", trCls: ""     },
+      nvidia_trt_fp8_nvfp4_ref: { lbl: "NVIDIA TRT FP8+NVFP4", col: "#E8B1AD", cls: "trt",      chip: "c-coral", valCol: "#8F3E38", trCls: "", dashed: true },
+      ours_fp8_2cam:            { lbl: "ThorInfer FP8",        col: "#3D9A9B", cls: "hero-fp8", chip: "c-teal",  valCol: "#1B4E4F", trCls: "rfp8" },
+      ours_nvfp4_2cam:          { lbl: "ThorInfer FP8+NVFP4",  col: "#C96F53", cls: "hero-nv4", chip: "c-clay",  valCol: "#7A3520", trCls: "rnv4" }
     };
+
+    const NV_REF_URL = "https://www.jetson-ai-lab.com/tutorials/openpi_on_thor/#performance";
+    const OPENPI_LIBERO_URL = "https://github.com/Physical-Intelligence/openpi/blob/215abfb217dbac7d5f1273282331b9b1866c0479/examples/libero/README.md#results";
 
     function renderHero() {
       const isZh = state.lang === "zh";
       const byId = Object.fromEntries(DATA.latency.backends.map(b => [b.id, b]));
-      const o2Maxn = byId.ours_fp8_2cam.maxn_e2e_ms;
-      const o3Maxn = byId.ours_fp8_3cam.maxn_e2e_ms;
-      const trtMaxn = byId.nvidia_trt_fp8.maxn_e2e_ms;
-      const trtRef  = byId.nvidia_trt_fp8_nvfp4_ref?.maxn_e2e_ms ?? 48.84;
+      const nv2 = (byId.ours_nvfp4_2cam || byId.ours_fp8_2cam).maxn_e2e_ms;
+      const fp2 = byId.ours_fp8_2cam.maxn_e2e_ms;
+      const trtFp8 = byId.nvidia_trt_fp8?.maxn_e2e_ms ?? 54.0;
+      const trtNv4 = byId.nvidia_trt_fp8_nvfp4_ref?.maxn_e2e_ms ?? 48.84;
 
-      const hz2Maxn = (1000 / o2Maxn).toFixed(1);
-      const hz3Maxn = (1000 / o3Maxn).toFixed(1);
-      const spMaxn  = (trtMaxn / o2Maxn).toFixed(2);
-      const sp3Maxn = (trtMaxn / o3Maxn).toFixed(2);
-      const spRef2  = (trtRef / o2Maxn).toFixed(2);
+      const hzNv2 = (1000 / nv2).toFixed(1);
+      const hzFp2 = (1000 / fp2).toFixed(1);
+      const spNv2 = (trtNv4 / nv2).toFixed(2);
+      const spFp2 = (trtFp8 / fp2).toFixed(2);
 
       const lib = DATA.libero_success || FALLBACK_DATA.libero_success;
-      const libBf = lib.backends.find(b => b.id === "openpi_official");
-      const lib3  = lib.backends.find(b => b.id === "ours_fp8_3cam");
-      const lib2  = lib.backends.find(b => b.id === "ours_fp8_2cam");
+      const libBf  = lib.backends.find(b => b.id === "openpi_official");
+      const libFp2 = lib.backends.find(b => b.id === "ours_fp8_2cam");
+      const libNv2 = lib.backends.find(b => b.id === "ours_nvfp4_2cam") || libFp2;
 
-      const fidTrt = DATA.action_fidelity.backends.find(b => b.id === "nvidia_trt_fp8");
-      const fid3   = DATA.action_fidelity.backends.find(b => b.id === "ours_fp8_3cam");
-      const fid2   = DATA.action_fidelity.backends.find(b => b.id === "ours_fp8_2cam") || fid3;
+      const fidBackends = DATA.action_fidelity.backends;
+      const fidFp2 = fidBackends.find(b => b.id === "ours_fp8_2cam") || fidBackends.find(b => b.id === "ours_fp8_3cam");
+      const fidNv2 = fidBackends.find(b => b.id === "ours_nvfp4_2cam") || fidFp2;
+
+      const nvUrl = DATA.external_references?.nvidia_jetson_ai_lab?.url || NV_REF_URL;
+      const openpiUrl = DATA.external_references?.openpi_official_libero?.url || OPENPI_LIBERO_URL;
 
       document.getElementById("hero-title").innerHTML = isZh
-        ? `在 Jetson Thor 上以 <span style="white-space:nowrap;">${hz2Maxn}&nbsp;Hz</span> 实时运行 <span class="pi-up">π0.5</span>`
-        : `Real-time <span class="pi-up">π0.5</span> inference at <span style="white-space:nowrap;">${hz2Maxn}&nbsp;Hz</span> on Jetson Thor`;
+        ? `在 Jetson Thor 上以 <span style="white-space:nowrap;">${hzNv2}&nbsp;Hz</span> 实时运行 <span class="pi-up">π0.5</span>`
+        : `Real-time <span class="pi-up">π0.5</span> inference at <span style="white-space:nowrap;">${hzNv2}&nbsp;Hz</span> on Jetson Thor`;
 
-      document.getElementById("kpi-1-val").textContent = `${o2Maxn.toFixed(1)} ms`;
-      document.getElementById("kpi-1-lbl").textContent = isZh ? `MAXN ${hz2Maxn} Hz（双路图像）` : `MAXN ${hz2Maxn} Hz (2-Image)`;
+      document.getElementById("kpi-1-val").textContent = `${nv2.toFixed(1)} ms`;
+      document.getElementById("kpi-1-lbl").textContent = `MAXN ${hzNv2} Hz · FP8+NVFP4`;
       document.getElementById("kpi-1-sub").textContent = isZh
-        ? `三路图像 ${o3Maxn.toFixed(1)} ms · ${hz3Maxn} Hz`
-        : `3-Image ${o3Maxn.toFixed(1)} ms · ${hz3Maxn} Hz`;
+        ? `FP8：${fp2.toFixed(1)} ms（${hzFp2} Hz）`
+        : `FP8: ${fp2.toFixed(1)} ms (${hzFp2} Hz)`;
 
-      document.getElementById("kpi-2-val").textContent = `${spMaxn}×`;
-      document.getElementById("kpi-2-lbl").textContent = isZh ? "较 NVIDIA TRT FP8（双路图像）" : "vs NVIDIA TRT FP8 (2-Image)";
+      document.getElementById("kpi-2-val").textContent = `${spNv2}×`;
+      document.getElementById("kpi-2-lbl").textContent = isZh ? "较 NV TRT FP8+NVFP4" : "vs NV TRT FP8+NVFP4";
       document.getElementById("kpi-2-sub").textContent = isZh
-        ? `三路图像 ${sp3Maxn}× · 较 FP8+NVFP4 ${spRef2}×`
-        : `3-Image ${sp3Maxn}× · ${spRef2}× vs FP8+NVFP4`;
+        ? `FP8：${spFp2}×（较 NV TRT FP8）`
+        : `FP8: ${spFp2}× vs NV TRT FP8`;
 
-      document.getElementById("kpi-3-val").textContent = `${lib2.average.toFixed(2)}%`;
-      document.getElementById("kpi-3-lbl").textContent = isZh ? "LIBERO 闭环成功率（双路图像）" : "LIBERO Closed-Loop (2-Image)";
-      document.getElementById("kpi-3-sub").textContent = isZh
-        ? `三路图像 ${lib3.average.toFixed(2)}% · BF16 ${libBf.average.toFixed(2)}%`
-        : `3-Image ${lib3.average.toFixed(2)}% · BF16 ${libBf.average.toFixed(2)}%`;
+      document.getElementById("kpi-3-val").textContent = `${libNv2.average.toFixed(2)}%`;
+      document.getElementById("kpi-3-lbl").textContent = isZh ? "LIBERO 闭环 · FP8+NVFP4" : "LIBERO Closed-Loop · FP8+NVFP4";
+      document.getElementById("kpi-3-sub").textContent = `FP8 ${libFp2.average.toFixed(2)}% · BF16 ${libBf.average.toFixed(2)}%`;
 
-      document.getElementById("kpi-4-val").textContent = fid2.mean_cosine.toFixed(6);
-      document.getElementById("kpi-4-lbl").textContent = isZh ? "40 组动作余弦（双路图像）" : "40-Case Action Cosine (2-Image)";
+      document.getElementById("kpi-4-val").textContent = fidNv2.mean_cosine.toFixed(6);
+      document.getElementById("kpi-4-lbl").textContent = isZh ? "40 组余弦 · FP8+NVFP4" : "40-Case Cosine · FP8+NVFP4";
       document.getElementById("kpi-4-sub").textContent = isZh
-        ? `三路图像 ${fid3.mean_cosine.toFixed(6)} · TRT ${fidTrt.mean_cosine.toFixed(6)}`
-        : `3-Image ${fid3.mean_cosine.toFixed(6)} · TRT ${fidTrt.mean_cosine.toFixed(6)}`;
+        ? `FP8：${fidFp2.mean_cosine.toFixed(6)}（vs BF16）`
+        : `FP8: ${fidFp2.mean_cosine.toFixed(6)} (vs BF16)`;
 
       document.getElementById("kpi-footnote").innerHTML = isZh
-        ? `<div class="kpi-note-line"><strong>评测口径：</strong>Jetson AGX Thor (MAXN)，π0.5 LIBERO，10 步 Euler 去噪，action_horizon=10。</div>
-           <div class="kpi-note-line"><strong>输入规格：</strong>三路图像输入（968 tokens，含 LIBERO 零填充占位计算，与 NVIDIA TRT 对齐）；双路图像输入（712 tokens，跳过零填充占位）。</div>`
-        : `<div class="kpi-note-line"><strong>Bench Scope:</strong> Jetson AGX Thor (MAXN), π0.5 LIBERO, 10-step Euler denoise, action_horizon=10.</div>
-           <div class="kpi-note-line"><strong>Input Spec:</strong> 3-Image (968 tokens, computes LIBERO’s zero-padded slot to match NVIDIA TRT); 2-Image (712 tokens, skips zero-padded slot).</div>`;
+        ? `<div class="kpi-note-line"><strong>评测口径：</strong>Jetson AGX Thor 出厂 MAXN，π0.5 LIBERO（双目有效输入 712 tokens；10 步 Euler 去噪，action_horizon=10）；加速比严格按同精度对照。</div>
+           <div class="kpi-note-line"><strong>精度档位：</strong><code>FP8</code> 为全三阶段 FP8；<code>FP8+NVFP4</code> 保持 SigLIP Encode 为 FP8，Prefill FFN 与 Denoise 18 层切至 SM110 W4A4 NVFP4，并采用三阶段融合 CUDA Graph。</div>
+           <div class="kpi-note-line"><strong>外部基线来源：</strong>NVIDIA TRT 延迟（FP8 ~${trtFp8.toFixed(0)} ms、FP8+NVFP4 ${trtNv4.toFixed(1)} ms）引自 <a href="${nvUrl}" target="_blank" rel="noopener">NVIDIA Jetson AI Lab 官方教程 ↗</a>；BF16 闭环成功率（${libBf.average.toFixed(2)}%）引自 <a href="${openpiUrl}" target="_blank" rel="noopener">OpenPI 官方 LIBERO 评测结果 ↗</a>。</div>`
+        : `<div class="kpi-note-line"><strong>Bench Scope:</strong> Jetson AGX Thor (MAXN), π0.5 LIBERO (2 active cameras, 712 tokens; 10-step Euler denoise, action_horizon=10). Speedups compare matched precision.</div>
+           <div class="kpi-note-line"><strong>Precision Tiers:</strong> <code>FP8</code> runs all 3 stages in FP8; <code>FP8+NVFP4</code> keeps SigLIP Encode in FP8 and runs Prefill FFN + Denoise 18L in SM110 W4A4 NVFP4 inside a 3-stage fused CUDA Graph.</div>
+           <div class="kpi-note-line"><strong>External Baselines:</strong> NVIDIA TRT latency (FP8 ~${trtFp8.toFixed(0)} ms, FP8+NVFP4 ${trtNv4.toFixed(1)} ms) from <a href="${nvUrl}" target="_blank" rel="noopener">NVIDIA Jetson AI Lab (openpi_on_thor) ↗</a>; BF16 LIBERO closed-loop success (${libBf.average.toFixed(2)}%) from <a href="${openpiUrl}" target="_blank" rel="noopener">OpenPI Official LIBERO Results ↗</a>.</div>`;
     }
 
     function renderRolloutMeta() {
-      const isZh = state.lang === "zh";
       const lib = DATA.libero_success || FALLBACK_DATA.libero_success;
-      const lib3  = lib.backends.find(b => b.id === "ours_fp8_3cam");
-      const lib2  = lib.backends.find(b => b.id === "ours_fp8_2cam");
-      const s3 = lib3.suites, s2 = lib2.suites;
-      const p2 = isZh ? "双路图像" : "2-Image";
-      const p3 = isZh ? "三路图像" : "3-Image";
+      const libFp = lib.backends.find(b => b.id === "ours_fp8_2cam");
+      const libNv = lib.backends.find(b => b.id === "ours_nvfp4_2cam") || libFp;
+      const sNv = libNv.suites, sFp = libFp.suites;
+      const fmt = (k) =>
+        `<span class="roll-score-nv4">NVFP4 ${sNv[k].toFixed(1)}%</span><span class="roll-score-sep">·</span><span class="roll-score-fp8">FP8 ${sFp[k].toFixed(1)}%</span>`;
 
       document.getElementById("pill-spatial").textContent = "LIBERO-SPATIAL";
-      document.getElementById("meta-spatial").textContent = `${p2} ${s2.libero_spatial.toFixed(1)}% · ${p3} ${s3.libero_spatial.toFixed(1)}%`;
+      document.getElementById("meta-spatial").innerHTML = fmt("libero_spatial");
 
       document.getElementById("pill-object").textContent = "LIBERO-OBJECT";
-      document.getElementById("meta-object").textContent = `${p2} ${s2.libero_object.toFixed(1)}% · ${p3} ${s3.libero_object.toFixed(1)}%`;
+      document.getElementById("meta-object").innerHTML = fmt("libero_object");
 
       document.getElementById("pill-goal").textContent = "LIBERO-GOAL";
-      document.getElementById("meta-goal").textContent = `${p2} ${s2.libero_goal.toFixed(1)}% · ${p3} ${s3.libero_goal.toFixed(1)}%`;
+      document.getElementById("meta-goal").innerHTML = fmt("libero_goal");
 
       document.getElementById("pill-10").textContent = "LIBERO-10";
-      document.getElementById("meta-10").textContent = `${p2} ${s2.libero_10.toFixed(1)}% · ${p3} ${s3.libero_10.toFixed(1)}%`;
+      document.getElementById("meta-10").innerHTML = fmt("libero_10");
     }
 
     function renderLatency() {
@@ -1705,10 +1731,17 @@
       const isModel = state.metric === "model";
       const key = isModel ? "maxn_model_ms" : "maxn_e2e_ms";
       const metLbl = isModel ? (isZh ? "纯模型" : "MODEL") : (isZh ? "端到端" : "POLICY E2E");
-      const items = DATA.latency.backends.filter(b => b[key] !== null && b[key] !== undefined);
-      const maxMs = Math.max(...items.map(b => b[key]));
       const byId = Object.fromEntries(DATA.latency.backends.map(b => [b.id, b]));
-      const trtE2e = byId.nvidia_trt_fp8.maxn_e2e_ms;
+      const items = LAT_DISPLAY_IDS.map(id => byId[id]).filter(b => b && b[key] !== null && b[key] !== undefined);
+      const maxMs = Math.max(...items.map(b => b[key]));
+
+      const trtFp8 = byId.nvidia_trt_fp8?.maxn_e2e_ms ?? 54.0;
+      const trtFp8Mod = byId.nvidia_trt_fp8?.maxn_model_ms ?? 53.0;
+      const trtNv4 = byId.nvidia_trt_fp8_nvfp4_ref?.maxn_e2e_ms ?? 48.84;
+      const trtNv4Mod = byId.nvidia_trt_fp8_nvfp4_ref?.maxn_model_ms ?? 48.08;
+      const fp3 = byId.ours_fp8_3cam?.maxn_e2e_ms ?? 32.501;
+      const nv3 = byId.ours_nvfp4_3cam?.maxn_e2e_ms ?? 23.638;
+      const nvUrl = DATA.external_references?.nvidia_jetson_ai_lab?.url || NV_REF_URL;
 
       document.getElementById("lat-panel-hdr").textContent = isZh
         ? `${metLbl}推理延迟（MS）`
@@ -1717,43 +1750,37 @@
       document.getElementById("lat-bars").innerHTML = items.map(b => {
         const val = b[key];
         const pct = Math.max(7, (val / maxMs) * 100);
-        const st = LAT_STYLE[b.id] || { lblEn: b.label_en, lblZh: b.label_zh || b.label_en, col: "#B5C0BA", cls: "", chip: "" };
-        const lbl = isZh ? (st.lblZh || st.lblEn) : st.lblEn;
-        const chipTxt = `${(1000 / val).toFixed(1)} Hz`;
-        const valCol = b.id === "ours_fp8_3cam" ? "#1B4E4F"
-          : (b.id === "ours_fp8_2cam" ? "#7A5816"
-          : (st.cls === "trt" ? "#8F3E38" : "#5C6863"));
+        const st = LAT_STYLE[b.id];
         return `
           <div class="p4-row">
-            <span class="p4-lbl ${st.cls}">${lbl}</span>
+            <span class="p4-lbl ${st.cls}">${st.lbl}</span>
             <div class="p4-track">
               <div class="p4-fill ${st.dashed ? 'dashed' : ''}" style="width:${pct.toFixed(1)}%; background:${st.col};"></div>
             </div>
-            <div class="p4-val" style="color:${valCol};">
+            <div class="p4-val" style="color:${st.valCol};">
               <span>${val.toFixed(1)} ms</span>
-              <span class="mini-chip ${st.chip}">${chipTxt}</span>
+              <span class="mini-chip ${st.chip}">${(1000 / val).toFixed(1)} Hz</span>
             </div>
           </div>`;
       }).join("");
 
-      const rowsHtml = DATA.latency.backends
-        .filter(b => b.maxn_e2e_ms !== null && b.maxn_e2e_ms !== undefined)
-        .map(b => {
-          const st = LAT_STYLE[b.id] || { lblEn: b.label_en, lblZh: b.label_zh || b.label_en };
-          const lbl = isZh ? (st.lblZh || st.lblEn) : st.lblEn;
-          const trCls = b.id === "ours_fp8_2cam" ? "r2c" : (b.id === "ours_fp8_3cam" ? "r3c" : "");
-          const e2e = b.maxn_e2e_ms, mod = b.maxn_model_ms;
-          const hzStr = e2e ? `${(1000 / e2e).toFixed(1)} Hz` : "—";
-          const spStr = e2e ? `${(trtE2e / e2e).toFixed(2)}×` : "—";
-          return `
-            <tr class="${trCls}">
-              <td>${lbl}</td>
-              <td class="num">${e2e.toFixed(1)} ms</td>
-              <td class="num">${mod ? mod.toFixed(1) + ' ms' : '—'}</td>
-              <td class="num">${hzStr}</td>
-              <td class="num">${spStr}</td>
-            </tr>`;
-        }).join("");
+      const rowsHtml = items.map(b => {
+        const st = LAT_STYLE[b.id];
+        const e2e = b.maxn_e2e_ms, mod = b.maxn_model_ms;
+        const hzStr = `${(1000 / e2e).toFixed(1)} Hz`;
+        let spStr = "—";
+        if (b.id === "nvidia_trt_fp8" || b.id === "nvidia_trt_fp8_nvfp4_ref") spStr = "1.00×";
+        else if (b.id === "ours_fp8_2cam") spStr = `${(trtFp8 / e2e).toFixed(2)}×`;
+        else if (b.id === "ours_nvfp4_2cam") spStr = `${(trtNv4 / e2e).toFixed(2)}×`;
+        return `
+          <tr class="${st.trCls}">
+            <td>${st.lbl}</td>
+            <td class="num">${e2e.toFixed(1)} ms</td>
+            <td class="num">${mod ? mod.toFixed(1) + ' ms' : '—'}</td>
+            <td class="num">${hzStr}</td>
+            <td class="num">${spStr}</td>
+          </tr>`;
+      }).join("");
 
       document.getElementById("lat-tbl-panel").innerHTML = `
         <table class="lat-mini-tbl">
@@ -1763,15 +1790,17 @@
               <th class="num">policy_e2e<span class="th-sub">MAXN</span></th>
               <th class="num">model<span class="th-sub">MAXN</span></th>
               <th class="num">${isZh ? `推理频率<span class="th-sub">(e2e)</span>` : `Infer Rate<span class="th-sub">(e2e)</span>`}</th>
-              <th class="num">${isZh ? `较 NV FP8 TRT<span class="th-sub">(e2e)</span>` : `vs NV FP8 TRT<span class="th-sub">(e2e)</span>`}</th>
+              <th class="num">${isZh ? `同精度较 TRT<span class="th-sub">(e2e)</span>` : `vs NV TRT<span class="th-sub">matched prec.</span>`}</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
         </table>`;
 
-      document.getElementById("lat-panel-note").textContent = isZh
-        ? "*TRT FP8+NVFP4 引自 NVIDIA Jetson AI Lab 官方教程（MAXN）。"
-        : "*TRT FP8+NVFP4: NVIDIA Jetson AI Lab official benchmark (MAXN).";
+      document.getElementById("lat-panel-note").innerHTML = isZh
+        ? `<div class="lat-note-line"><strong>外部基线来源：</strong>NVIDIA TRT FP8（~${trtFp8.toFixed(0)} ms / ~${trtFp8Mod.toFixed(0)} ms）与 NVIDIA TRT FP8+NVFP4（${trtNv4.toFixed(1)} ms / ${trtNv4Mod.toFixed(1)} ms）引自 <a href="${nvUrl}" target="_blank" rel="noopener">NVIDIA Jetson AI Lab 官方教程 ↗</a>；加速比严格按同精度对照（FP8 对 TRT FP8，FP8+NVFP4 对 TRT FP8+NVFP4）。</div>
+           <div class="lat-note-line"><strong>输入规格说明：</strong>LIBERO 为双目有效输入（712 tokens）；若保留第 3 路零填充占位槽（968 tokens），ThorInfer FP8 与 FP8+NVFP4 分别为 ${fp3.toFixed(1)} ms（${(1000 / fp3).toFixed(1)} Hz，${(trtFp8 / fp3).toFixed(2)}×）与 ${nv3.toFixed(1)} ms（${(1000 / nv3).toFixed(1)} Hz，${(trtNv4 / nv3).toFixed(2)}×）。</div>`
+        : `<div class="lat-note-line"><strong>External Reference:</strong> NVIDIA TRT FP8 (~${trtFp8.toFixed(0)} ms / ~${trtFp8Mod.toFixed(0)} ms) and NVIDIA TRT FP8+NVFP4 (${trtNv4.toFixed(1)} ms / ${trtNv4Mod.toFixed(1)} ms) from <a href="${nvUrl}" target="_blank" rel="noopener">NVIDIA Jetson AI Lab (openpi_on_thor) ↗</a>. Speedups compare matched precision (FP8 vs TRT FP8; FP8+NVFP4 vs TRT FP8+NVFP4).</div>
+           <div class="lat-note-line"><strong>Input Spec:</strong> LIBERO uses 2 active cameras (712 tokens); with the 3rd zero-padded slot retained (968 tokens), ThorInfer FP8 is ${fp3.toFixed(1)} ms (${(1000 / fp3).toFixed(1)} Hz, ${(trtFp8 / fp3).toFixed(2)}×) and FP8+NVFP4 is ${nv3.toFixed(1)} ms (${(1000 / nv3).toFixed(1)} Hz, ${(trtNv4 / nv3).toFixed(2)}×).</div>`;
     }
 
     function fmtSciSup(e, digits = 2) {
@@ -1784,101 +1813,102 @@
 
     function renderFidelity() {
       const isZh = state.lang === "zh";
-      const trt = DATA.action_fidelity.backends.find(b => b.id === "nvidia_trt_fp8");
-      const fp3 = DATA.action_fidelity.backends.find(b => b.id === "ours_fp8_3cam");
-      const fp2 = DATA.action_fidelity.backends.find(b => b.id === "ours_fp8_2cam" && b.mean_cosine) || fp3;
+      const fidList = DATA.action_fidelity.backends;
+      const fp2 = fidList.find(b => b.id === "ours_fp8_2cam");
+      const nv2 = fidList.find(b => b.id === "ours_nvfp4_2cam");
+      const fp3 = fidList.find(b => b.id === "ours_fp8_3cam");
+      const nv3 = fidList.find(b => b.id === "ours_nvfp4_3cam");
 
       const lib = DATA.libero_success || FALLBACK_DATA.libero_success;
-      const libBf16 = lib.backends.find(b => b.id === "openpi_official");
-      const lib3 = lib.backends.find(b => b.id === "ours_fp8_3cam");
-      const lib2 = lib.backends.find(b => b.id === "ours_fp8_2cam");
+      const libBf  = lib.backends.find(b => b.id === "openpi_official");
+      const libFp2 = lib.backends.find(b => b.id === "ours_fp8_2cam");
+      const libFp3 = lib.backends.find(b => b.id === "ours_fp8_3cam");
+      const libNv2 = lib.backends.find(b => b.id === "ours_nvfp4_2cam");
+      const hasR2 = Boolean(libNv2.runs?.r2);
 
-      // Top 2-Card Summary Strip (Mirrors Section 03 Strip; 3-Image & 2-Image Shown Side-by-Side)
+      const nvUrl = DATA.external_references?.nvidia_jetson_ai_lab?.url || NV_REF_URL;
+      const openpiUrl = DATA.external_references?.openpi_official_libero?.url || OPENPI_LIBERO_URL;
+
+      const nvRunsSub = hasR2
+        ? `NVFP4 R1 ${libNv2.runs.r1.average.toFixed(2)}% / R2 ${libNv2.runs.r2.average.toFixed(2)}%`
+        : `NVFP4 R1 ${libNv2.runs.r1.average.toFixed(2)}%`;
+
       document.getElementById("fid-top-2grid").innerHTML = `
         <div class="arch-kpi ak-mint">
           <div class="arch-kpi-eyebrow">${isZh ? "40 组留出 · 动作余弦相似度（VS PYTORCH BF16）" : "40 HELD-OUT · ACTION COSINE (VS PYTORCH BF16)"}</div>
           <div class="arch-kpi-val dual-val" style="color:var(--pine-deep);">
-            <span>${fp3.mean_cosine.toFixed(6)}</span><span class="val-sep">/</span><span style="color:#7A5816;">${fp2.mean_cosine.toFixed(6)}</span>
-            <span class="val-tag">${isZh ? "三路 / 双路" : "3-Img / 2-Img"}</span>
+            <span>${fp2.mean_cosine.toFixed(6)}</span><span class="val-sep">/</span><span style="color:#7A3520;">${nv2.mean_cosine.toFixed(6)}</span>
+            <span class="val-tag">FP8 / NVFP4</span>
           </div>
           <div class="arch-kpi-lbl">${isZh
-            ? `两配置平均余弦均超 0.99995 · 对比 NVIDIA TRT ${trt.mean_cosine.toFixed(6)}`
-            : `Both configs 0.99995+ mean cosine · vs NVIDIA TRT ${trt.mean_cosine.toFixed(6)}`}</div>
+            ? "均优于 NV TRT 官方水平（FP8 ≈0.9995 · FP8+NVFP4 ≈0.99）"
+            : "Exceeds NV TRT official (FP8 ≈0.9995 · FP8+NVFP4 ≈0.99)"}</div>
           <div class="arch-kpi-sub">${isZh
-            ? `最低余弦 ${fp3.min_cosine.toFixed(6)} / ${fp2.min_cosine.toFixed(6)} · 对比 NVIDIA TRT ${trt.min_cosine.toFixed(6)}`
-            : `Min cosine ${fp3.min_cosine.toFixed(6)} / ${fp2.min_cosine.toFixed(6)} · vs NVIDIA TRT ${trt.min_cosine.toFixed(6)}`}</div>
+            ? `三路输入：${fp3.mean_cosine.toFixed(6)}（FP8）· ${nv3.mean_cosine.toFixed(6)}（NVFP4）`
+            : `3-Image: ${fp3.mean_cosine.toFixed(6)} (FP8) · ${nv3.mean_cosine.toFixed(6)} (NVFP4)`}</div>
         </div>
-        <div class="arch-kpi ak-gold">
-          <div class="arch-kpi-eyebrow">${isZh ? "LIBERO 四套件 · 闭环成功率（双轮均值）" : "LIBERO 4-SUITE · CLOSED-LOOP SUCCESS RATE (2-RUN AVG)"}</div>
-          <div class="arch-kpi-val dual-val" style="color:var(--pine-deep);">
-            <span>${lib3.average.toFixed(2)}%</span><span class="val-sep">/</span><span style="color:#7A5816;">${lib2.average.toFixed(2)}%</span>
-            <span class="val-tag">${isZh ? "三路 / 双路" : "3-Img / 2-Img"}</span>
+        <div class="arch-kpi ak-clay">
+          <div class="arch-kpi-eyebrow">${isZh ? "LIBERO 四套件 · 闭环成功率（双轮均值）" : "LIBERO 4-SUITE · CLOSED-LOOP SUCCESS (2-RUN AVG)"}</div>
+          <div class="arch-kpi-val dual-val" style="color:#7A3520;">
+            <span>${libNv2.average.toFixed(2)}%</span><span class="val-sep">/</span><span style="color:var(--pine-deep);">${libFp2.average.toFixed(2)}%</span>
+            <span class="val-tag">NVFP4 / FP8</span>
           </div>
           <div class="arch-kpi-lbl">${isZh
-            ? `对齐 OpenPI 官方 BF16 基线 ${libBf16.average.toFixed(2)}%（单轮随机波动范围内）`
-            : `Matches OpenPI official BF16 baseline ${libBf16.average.toFixed(2)}% (within run variance)`}</div>
-          <div class="arch-kpi-sub">${isZh
-            ? `三路 R1 ${lib3.runs.r1.average.toFixed(2)}% / R2 ${lib3.runs.r2.average.toFixed(2)}% · 双路 R1 ${lib2.runs.r1.average.toFixed(2)}% / R2 ${lib2.runs.r2.average.toFixed(2)}%`
-            : `3-Image R1 ${lib3.runs.r1.average.toFixed(2)}% / R2 ${lib3.runs.r2.average.toFixed(2)}% · 2-Image R1 ${lib2.runs.r1.average.toFixed(2)}% / R2 ${lib2.runs.r2.average.toFixed(2)}%`}</div>
+            ? `对齐 OpenPI 官方 BF16 基线（${libBf.average.toFixed(2)}%）`
+            : `Matches OpenPI official BF16 baseline (${libBf.average.toFixed(2)}%)`}</div>
+          <div class="arch-kpi-sub">${nvRunsSub} · FP8 R1 ${libFp2.runs.r1.average.toFixed(2)}% / R2 ${libFp2.runs.r2.average.toFixed(2)}%</div>
         </div>`;
 
       const suiteMeta = DATA.action_fidelity.suites;
 
-      // Left Panel: 40-Case Action Fidelity Table (Absolute Cosine Similarity)
+      // Left Panel: 40-Case Action Fidelity Table (5 body rows, aligned with LIBERO table)
       const cosRowsHtml = suiteMeta.map(s => `
         <tr>
           <td class="suite-name">${s.label_en}</td>
-          <td class="num trt-col">${trt.suites[s.key].toFixed(6)}</td>
-          <td class="num avg-3c">${fp3.suites[s.key].toFixed(6)}</td>
-          <td class="num avg-2c">${fp2.suites[s.key].toFixed(6)}</td>
+          <td class="num avg-fp8">${fp2.suites[s.key].toFixed(6)}</td>
+          <td class="num avg-nv4">${nv2.suites[s.key].toFixed(6)}</td>
         </tr>`).join("");
 
       document.getElementById("fid-cos-panel").innerHTML = `
         <div class="f4-panel-head">
-          <span class="f4-panel-title">${isZh ? "40 组留出动作保真度（VS PYTORCH BF16）" : "40-CASE ACTION FIDELITY (VS BF16)"}</span>
-          <span class="mini-chip">${isZh ? "余弦相似度" : "Cosine Similarity"}</span>
+          <span class="f4-panel-title">${isZh ? "40 组留出动作保真度（VS BF16）" : "40-CASE ACTION FIDELITY (VS BF16)"}</span>
+          <span class="mini-chip">${isZh ? "余弦相似度" : "Cosine"}</span>
         </div>
         <table class="lib-tbl">
           <thead>
             <tr>
               <th>${isZh ? "套件 / 指标" : "Suite / Metric"}</th>
-              <th class="num">NV FP8 TRT</th>
-              <th class="num" style="color:#1B4E4F;">${isZh ? "ThorInfer 三路" : "3-Image FP8"}</th>
-              <th class="num" style="color:#7A5816;">${isZh ? "ThorInfer 双路" : "2-Image FP8"}</th>
+              <th class="num" style="color:#1B4E4F;">ThorInfer FP8</th>
+              <th class="num" style="color:#7A3520;">FP8+NVFP4</th>
             </tr>
           </thead>
           <tbody>
             ${cosRowsHtml}
             <tr class="row-avg">
               <td>${isZh ? "平均余弦" : "Mean Cosine"}</td>
-              <td class="num trt-col">${trt.mean_cosine.toFixed(6)}</td>
-              <td class="num avg-3c">${fp3.mean_cosine.toFixed(6)}</td>
-              <td class="num avg-2c">${fp2.mean_cosine.toFixed(6)}</td>
-            </tr>
-            <tr class="row-min">
-              <td class="suite-name">${isZh ? "最低余弦 (Min)" : "Min Cosine"}</td>
-              <td class="num trt-col">${trt.min_cosine.toFixed(6)}</td>
-              <td class="num avg-3c">${fp3.min_cosine.toFixed(6)}</td>
-              <td class="num avg-2c">${fp2.min_cosine.toFixed(6)}</td>
+              <td class="num avg-fp8">${fp2.mean_cosine.toFixed(6)}</td>
+              <td class="num avg-nv4">${nv2.mean_cosine.toFixed(6)}</td>
             </tr>
           </tbody>
         </table>`;
 
-      // Right Panel: Dual-Config LIBERO Closed-Loop Success Rate Table (R1 / R2 / Avg)
+      // Right Panel: Dual-Precision LIBERO Closed-Loop Success Rate Table (R1 / R2 / Avg)
       const rowsHtml = suiteMeta.map(s => {
-        const bVal = libBf16.suites[s.key];
-        const r3_1 = lib3.runs.r1.suites[s.key], r3_2 = lib3.runs.r2.suites[s.key], a3 = lib3.suites[s.key];
-        const r2_1 = lib2.runs.r1.suites[s.key], r2_2 = lib2.runs.r2.suites[s.key], a2 = lib2.suites[s.key];
+        const bVal = libBf.suites[s.key];
+        const f1 = libFp2.runs.r1.suites[s.key], f2 = libFp2.runs.r2.suites[s.key], fAvg = libFp2.suites[s.key];
+        const n1 = libNv2.runs.r1.suites[s.key];
+        const n2 = hasR2 ? libNv2.runs.r2.suites[s.key].toFixed(1) : "—";
+        const nAvg = libNv2.suites[s.key];
         return `
           <tr>
             <td class="suite-name">${s.label_en}</td>
             <td class="num bf16-col">${bVal.toFixed(1)}%</td>
-            <td class="num run-col col-sep">${r3_1.toFixed(1)}</td>
-            <td class="num run-col">${r3_2.toFixed(1)}</td>
-            <td class="num avg-3c">${a3.toFixed(2)}%</td>
-            <td class="num run-col col-sep">${r2_1.toFixed(1)}</td>
-            <td class="num run-col">${r2_2.toFixed(1)}</td>
-            <td class="num avg-2c">${a2.toFixed(2)}%</td>
+            <td class="num run-col col-sep">${f1.toFixed(1)}</td>
+            <td class="num run-col">${f2.toFixed(1)}</td>
+            <td class="num avg-fp8">${fAvg.toFixed(2)}%</td>
+            <td class="num run-col col-sep">${n1.toFixed(1)}</td>
+            <td class="num run-col">${n2}</td>
+            <td class="num avg-nv4">${nAvg.toFixed(2)}%</td>
           </tr>`;
       }).join("");
 
@@ -1892,44 +1922,89 @@
             <tr>
               <th rowspan="2" style="vertical-align:bottom;">${isZh ? "套件" : "Suite"}</th>
               <th rowspan="2" class="num" style="vertical-align:bottom;">BF16</th>
-              <th colspan="3" class="grp-3c">${isZh ? "ThorInfer 三路图像 FP8" : "ThorInfer 3-Image FP8"}</th>
-              <th colspan="3" class="grp-2c">${isZh ? "ThorInfer 双路图像 FP8" : "ThorInfer 2-Image FP8"}</th>
+              <th colspan="3" class="grp-fp8">ThorInfer FP8</th>
+              <th colspan="3" class="grp-nv4">ThorInfer FP8+NVFP4</th>
             </tr>
             <tr>
-              <th class="num sub-h sub-3c col-sep">R1</th>
-              <th class="num sub-h sub-3c">R2</th>
-              <th class="num sub-h sub-3c">Avg</th>
-              <th class="num sub-h sub-2c col-sep">R1</th>
-              <th class="num sub-h sub-2c">R2</th>
-              <th class="num sub-h sub-2c">Avg</th>
+              <th class="num sub-h sub-fp8 col-sep">R1</th>
+              <th class="num sub-h sub-fp8">R2</th>
+              <th class="num sub-h sub-fp8">Avg</th>
+              <th class="num sub-h sub-nv4 col-sep">R1</th>
+              <th class="num sub-h sub-nv4">R2</th>
+              <th class="num sub-h sub-nv4">Avg</th>
             </tr>
           </thead>
           <tbody>
             ${rowsHtml}
             <tr class="row-avg">
               <td>${isZh ? "平均成功率" : "Average"}</td>
-              <td class="num bf16-col">${libBf16.average.toFixed(2)}%</td>
-              <td class="num run-col col-sep">${lib3.runs.r1.average.toFixed(2)}</td>
-              <td class="num run-col">${lib3.runs.r2.average.toFixed(2)}</td>
-              <td class="num avg-3c">${lib3.average.toFixed(2)}%</td>
-              <td class="num run-2c col-sep">${lib2.runs.r1.average.toFixed(2)}</td>
-              <td class="num run-2c">${lib2.runs.r2.average.toFixed(2)}</td>
-              <td class="num avg-2c">${lib2.average.toFixed(2)}%</td>
+              <td class="num bf16-col">${libBf.average.toFixed(2)}%</td>
+              <td class="num run-col col-sep">${libFp2.runs.r1.average.toFixed(2)}</td>
+              <td class="num run-col">${libFp2.runs.r2.average.toFixed(2)}</td>
+              <td class="num avg-fp8">${libFp2.average.toFixed(2)}%</td>
+              <td class="num run-nv4 col-sep">${libNv2.runs.r1.average.toFixed(2)}</td>
+              <td class="num run-nv4">${hasR2 ? libNv2.runs.r2.average.toFixed(2) : "—"}</td>
+              <td class="num avg-nv4">${libNv2.average.toFixed(2)}%</td>
             </tr>
           </tbody>
         </table>`;
+
+      document.getElementById("fid-panel-note").innerHTML = isZh
+        ? `<div class="fid-note-line"><strong>外部基线来源：</strong>BF16 闭环成功率基线（${libBf.average.toFixed(2)}%）引自 <a href="${openpiUrl}" target="_blank" rel="noopener">OpenPI 官方 LIBERO 评测结果 ↗</a>；NVIDIA 官方教程给出的参考余弦为 TRT FP8 ≈ 0.9995、TRT FP8+NVFP4 ≈ 0.99（单样本示例 0.9946），详见 <a href="${nvUrl}" target="_blank" rel="noopener">NVIDIA Jetson AI Lab 官方教程 ↗</a>。</div>
+           <div class="fid-note-line"><strong>补充说明：</strong>40 组最低余弦分别为 ${fp2.min_cosine.toFixed(6)}（FP8）与 ${nv2.min_cosine.toFixed(6)}（FP8+NVFP4）；保留第 3 路零填充占位槽（968 tokens）时，FP8 三路闭环双轮均值为 ${libFp3.average.toFixed(2)}%。</div>`
+        : `<div class="fid-note-line"><strong>External Baselines:</strong> BF16 LIBERO closed-loop baseline (${libBf.average.toFixed(2)}%) from <a href="${openpiUrl}" target="_blank" rel="noopener">OpenPI Official LIBERO Results ↗</a>; NVIDIA official tutorial reports approximate cosine ≈ 0.9995 (TRT FP8) and ≈ 0.99 (TRT FP8+NVFP4, single-case sample 0.9946) in <a href="${nvUrl}" target="_blank" rel="noopener">NVIDIA Jetson AI Lab (openpi_on_thor) ↗</a>.</div>
+           <div class="fid-note-line"><strong>Additional Metrics:</strong> 40-case minimum cosine is ${fp2.min_cosine.toFixed(6)} (FP8) / ${nv2.min_cosine.toFixed(6)} (FP8+NVFP4); with the 3rd zero-padded slot retained (968 tokens), FP8 3-Image LIBERO 2-run average is ${libFp3.average.toFixed(2)}%.</div>`;
     }
+
+    const QS_PACKS = {
+      nvfp4: {
+        flag: "nvfp4", size: "2.60 GiB", sizeCls: "c-teal",
+        step2TitleEn: "Fetch FP8+NVFP4 Weights", step2TitleZh: "拉取 FP8+NVFP4 预打包权重",
+        step2Cmt: "# Prepacked FP8+NVFP4 + tokenizer",
+        step3Chip: "MAXN · FP8+NVFP4", step3ChipCls: "c-teal",
+        prec: "nvfp4",
+        step3Cmt: "# 40-case cosine &amp; MAXN latency (FP8+NVFP4)",
+        subEn: "Requires only envs/optimized + 2.60 GiB prepacked FP8+NVFP4 weights on Jetson Thor.",
+        subZh: "仅需 envs/optimized 与 2.60 GiB 预打包 FP8+NVFP4 权重，即装即测。"
+      },
+      fast: {
+        flag: "fast", size: "3.42 GiB", sizeCls: "c-teal",
+        step2TitleEn: "Fetch FP8 Weights", step2TitleZh: "拉取 FP8 预打包权重",
+        step2Cmt: "# Prepacked FP8 + tokenizer",
+        step3Chip: "MAXN · FP8", step3ChipCls: "c-teal",
+        prec: "fp8",
+        step3Cmt: "# 40-case cosine &amp; MAXN latency (FP8)",
+        subEn: "Requires only envs/optimized + 3.42 GiB prepacked FP8 weights on Jetson Thor.",
+        subZh: "仅需 envs/optimized 与 3.42 GiB 预打包 FP8 权重，即装即测。"
+      },
+      all: {
+        flag: "all", size: "4.63 GiB", sizeCls: "c-gold",
+        step2TitleEn: "Fetch Dual-Precision Weights", step2TitleZh: "拉取双精度预打包权重",
+        step2Cmt: "# Prepacked FP8 + FP8+NVFP4 + tokenizer",
+        step3Chip: "MAXN · FP8 &amp; NVFP4", step3ChipCls: "c-gold",
+        prec: "nvfp4",
+        step3Cmt: "# Switch PRECISION=nvfp4 | fp8 freely",
+        subEn: "Requires only envs/optimized + 4.63 GiB prepacked weights (FP8 &amp; FP8+NVFP4).",
+        subZh: "仅需 envs/optimized 与 4.63 GiB 双精度预打包权重（含 FP8 与 FP8+NVFP4）。"
+      }
+    };
 
     function renderQuickstart() {
       const isZh = state.lang === "zh";
+      const pk = QS_PACKS[state.qsTab] || QS_PACKS.nvfp4;
       const copyLbl = isZh ? "复制" : "Copy";
 
+      const titleEl = document.getElementById("qs-card-title");
+      const subEl = document.getElementById("qs-card-sub");
+      if (titleEl) titleEl.textContent = isZh ? `快速体验路径（--pack ${pk.flag}）` : `Quick-Start Path (--pack ${pk.flag})`;
+      if (subEl) subEl.innerHTML = isZh ? pk.subZh : pk.subEn;
+
       const step1Raw = "git clone https://github.com/VeryHappyBeaver/ThorInfer.git && cd ThorInfer\ngit submodule update --init third_party/openpi\nuv sync --locked --project envs/optimized\nuv run --locked --project envs/optimized python scripts/patch_env.py";
-      const step2Raw = "uv run --locked --project envs/optimized python scripts/download_weights.py --pack fast";
-      const step3Raw = "IMAGE_COUNT=3 uv run --locked --project envs/optimized python scripts/eval_cosine.py --backend optimized\nIMAGE_COUNT=3 uv run --locked --project envs/optimized python scripts/infer_latency.py --backend optimized";
+      const step2Raw = `uv run --locked --project envs/optimized python scripts/download_weights.py --pack ${pk.flag}`;
+      const step3Raw = `PRECISION=${pk.prec} IMAGE_COUNT=2 uv run --locked --project envs/optimized python scripts/eval_cosine.py --backend optimized\nPRECISION=${pk.prec} IMAGE_COUNT=2 uv run --locked --project envs/optimized python scripts/infer_latency.py --backend optimized`;
 
       document.getElementById("qs-step-grid").innerHTML = `
-        <div class="step-card step-wide">
+        <div class="step-card">
           <div class="step-head-block">
             <div class="step-top"><span class="step-num">STEP 01</span><span class="mini-chip">envs/optimized</span></div>
             <div class="step-title">${isZh ? "克隆仓库与同步环境" : "Clone Repo &amp; Sync Environment"}</div>
@@ -1945,43 +2020,40 @@
         </div>
         <div class="step-card">
           <div class="step-head-block">
-            <div class="step-top"><span class="step-num">STEP 02</span><span class="mini-chip c-gold">3.42 GiB</span></div>
-            <div class="step-title">${isZh ? "拉取预打包权重" : "Fetch FP8 Weights"}</div>
+            <div class="step-top"><span class="step-num">STEP 02</span><span class="mini-chip ${pk.sizeCls}">${pk.size}</span></div>
+            <div class="step-title">${isZh ? pk.step2TitleZh : pk.step2TitleEn}</div>
             <div class="step-sub">${isZh ? "Hugging Face 下载，自动 SHA-256 校验" : "Auto SHA-256 verified from HF"}</div>
           </div>
           <div class="step-code">
             <button class="copy-btn" data-copy-raw="${encodeURIComponent(step2Raw)}">${copyLbl}</button>
-            <pre><span class="tok-c"># Prepacked FP8 + tokenizer</span>
-<span class="tok-k">uv run</span> <span class="tok-f">--locked</span> <span class="tok-f">--project</span> envs/optimized \\
-  python scripts/download_weights.py <span class="tok-f">--pack</span> fast
+            <pre><span class="tok-c">${pk.step2Cmt}</span>
+<span class="tok-k">uv run</span> <span class="tok-f">--locked</span> <span class="tok-f">--project</span> envs/optimized python scripts/download_weights.py <span class="tok-f">--pack</span> ${pk.flag}
 <span class="tok-c"># Mirror: HF_ENDPOINT=https://hf-mirror.com</span></pre>
           </div>
         </div>
         <div class="step-card">
           <div class="step-head-block">
-            <div class="step-top"><span class="step-num">STEP 03</span><span class="mini-chip c-teal">MAXN · 2/3-Img</span></div>
+            <div class="step-top"><span class="step-num">STEP 03</span><span class="mini-chip ${pk.step3ChipCls}">${pk.step3Chip}</span></div>
             <div class="step-title">${isZh ? "验证精度与延迟" : "Verify Accuracy &amp; Speed"}</div>
             <div class="step-sub">${isZh ? "40 组余弦校验与 MAXN 端到端测速" : "40-case cosine &amp; MAXN e2e latency"}</div>
           </div>
           <div class="step-code">
             <button class="copy-btn" data-copy-raw="${encodeURIComponent(step3Raw)}">${copyLbl}</button>
-            <pre><span class="tok-c"># 40-case cosine &amp; MAXN latency</span>
-IMAGE_COUNT=3 <span class="tok-k">uv run</span> <span class="tok-f">--locked</span> <span class="tok-f">--project</span> envs/optimized \\
-  python scripts/eval_cosine.py <span class="tok-f">--backend</span> optimized
-IMAGE_COUNT=3 <span class="tok-k">uv run</span> <span class="tok-f">--locked</span> <span class="tok-f">--project</span> envs/optimized \\
-  python scripts/infer_latency.py <span class="tok-f">--backend</span> optimized</pre>
+            <pre><span class="tok-c">${pk.step3Cmt}</span>
+PRECISION=${pk.prec} IMAGE_COUNT=2 <span class="tok-k">uv run</span> <span class="tok-f">--locked</span> <span class="tok-f">--project</span> envs/optimized python scripts/eval_cosine.py <span class="tok-f">--backend</span> optimized
+PRECISION=${pk.prec} IMAGE_COUNT=2 <span class="tok-k">uv run</span> <span class="tok-f">--locked</span> <span class="tok-f">--project</span> envs/optimized python scripts/infer_latency.py <span class="tok-f">--backend</span> optimized</pre>
           </div>
         </div>`;
 
       document.getElementById("qs-link-note").innerHTML = `
         <span>${isZh
-          ? "LIBERO 四套件闭环评测（envs/libero）与从官方权重从零校准复现（.venv / envs/nvidia）详见"
-          : "LIBERO 4-suite closed-loop (envs/libero) &amp; full calibration repro (.venv / envs/nvidia):"}
+          ? "LIBERO 四套件闭环评测（envs/libero）与从官方权重从零校准复现（.venv）详见"
+          : "LIBERO 4-suite closed-loop (envs/libero) &amp; full calibration guide (.venv):"}
           <a href="https://github.com/VeryHappyBeaver/ThorInfer/blob/master/docs/quick_start.md" target="_blank" rel="noopener">docs/quick_start.md ↗</a></span>
-        <span style="font-family:var(--font-mono); font-size:10px;">${isZh ? "设 IMAGE_COUNT=2 切换双路图像" : "Set IMAGE_COUNT=2 for 2-Image"}</span>`;
+        <span style="font-family:var(--font-mono); font-size:10px;">${isZh ? "设 IMAGE_COUNT=3 切换三路输入" : "Set IMAGE_COUNT=3 for 3-Image"}</span>`;
 
       const envs = [
-        { name: isZh ? "ThorInfer 推理实现" : "ThorInfer Runtime", path: "envs/optimized", primary: true },
+        { name: isZh ? "ThorInfer 推理实现（FP8 / NVFP4）" : "ThorInfer Runtime (FP8 &amp; NVFP4)", path: "envs/optimized", primary: true },
         { name: isZh ? "LIBERO 仿真客户端" : "LIBERO Sim Client", path: "envs/libero", primary: false },
         { name: isZh ? "PyTorch BF16 基线" : "PyTorch BF16 Ref", path: ".venv", primary: false },
         { name: isZh ? "NVIDIA TRT 对照" : "NVIDIA TRT Ref", path: "envs/nvidia", primary: false }
@@ -1999,28 +2071,38 @@ IMAGE_COUNT=3 <span class="tok-k">uv run</span> <span class="tok-f">--locked</sp
             </div>`).join("")}
         </div>`;
 
-      const v10Pts = isZh
-        ? ["π0.5 原生 SM110 FP8 双/三路推理实现", "LIBERO 闭环复现", "3.42 GiB 预打包权重"]
-        : ["Native SM110 FP8 2/3-Image π0.5 runtime", "LIBERO closed-loop evaluation", "3.42 GiB prepacked FP8 weights"];
-      const nextTxt = isZh ? "推进 SM110 NVFP4 量化" : "SM110 NVFP4 quantization";
+      const v11Pts = isZh
+        ? [
+            "原生 SM110 FP8+NVFP4 推理实现（19.0 ms · 52.6 Hz）",
+            "三阶段融合单图 CUDA Graph（图内 0 B D2D · 2,085 核）",
+            "2.60 GiB 预打包权重与 LIBERO 四套件 96.68% 闭环验证"
+          ]
+        : [
+            "Native SM110 FP8+NVFP4 runtime (19.0 ms · 52.6 Hz)",
+            "3-stage fused CUDA Graph (0 B in-graph D2D · 2,085 kernels)",
+            "2.60 GiB NVFP4 weight pack &amp; 96.68% LIBERO verified"
+          ];
+      const v10Txt = isZh
+        ? "原生 SM110 FP8 推理（27.9 ms · 35.9 Hz）与 LIBERO 评测"
+        : "SM110 FP8 runtime (27.9 ms · 35.9 Hz) &amp; LIBERO";
 
       document.getElementById("qs-rm-card").innerHTML = `
         <div class="qs-sub-head">
-          <span class="qs-sub-eyebrow">${isZh ? "版本规划 · ROADMAP" : "ROADMAP"}</span>
+          <span class="qs-sub-eyebrow">${isZh ? "版本演进 · RELEASES" : "RELEASES"}</span>
           <span class="mini-chip c-teal">Jetson AGX Thor · CUDA 13</span>
         </div>
         <div class="rm-stack">
-          <div class="rm-box v10">
+          <div class="rm-box v11">
             <div class="rm-box-top">
-              <span class="rm-ver-wrap"><span class="rm-pill">v1.0</span><span class="rm-title">${isZh ? "当前已开源" : "Current Release"}</span></span>
-              <span class="mini-chip c-teal">${isZh ? "已发布" : "RELEASED"}</span>
+              <span class="rm-ver-wrap"><span class="rm-pill">v1.1</span><span class="rm-title">${isZh ? "当前版本 · FP8 &amp; NVFP4" : "Current Release · FP8 &amp; NVFP4"}</span></span>
+              <span class="mini-chip c-teal">${isZh ? "最新" : "LATEST"}</span>
             </div>
-            <ul class="rm-bullets">${v10Pts.map(p => `<li>${p}</li>`).join("")}</ul>
+            <ul class="rm-bullets">${v11Pts.map(p => `<li>${p}</li>`).join("")}</ul>
           </div>
-          <div class="rm-box nxt">
+          <div class="rm-box v10-arch">
             <div class="rm-next-row">
-              <span class="rm-ver-wrap"><span class="rm-pill">Next</span><span class="rm-next-txt">${nextTxt}</span></span>
-              <span class="mini-chip c-gold">${isZh ? "规划中" : "PLANNED"}</span>
+              <span class="rm-ver-wrap"><span class="rm-pill">v1.0</span><span class="rm-arch-txt">${v10Txt}</span></span>
+              <span class="mini-chip">${isZh ? "已发布" : "RELEASED"}</span>
             </div>
           </div>
         </div>`;
@@ -2044,80 +2126,72 @@ IMAGE_COUNT=3 <span class="tok-k">uv run</span> <span class="tok-f">--locked</sp
     }
 
     function renderStage() {
-      const stages = (DATA.stage_profiling_maxn || FALLBACK_DATA.stage_profiling_maxn).stages;
+      const spData = DATA.stage_profiling_maxn || FALLBACK_DATA.stage_profiling_maxn;
+      const stages = spData.stages;
+      const fg = spData.fused_graph_maxn || FALLBACK_DATA.stage_profiling_maxn.fused_graph_maxn;
       const isZh = state.lang === "zh";
-      const totRef3 = stages.reduce((a, s) => a + s.reference_bf16_ms, 0);
-      const totRef2 = stages.reduce((a, s) => a + (s.reference_bf16_2cam_ms ?? s.reference_bf16_ms), 0);
-      const tot3 = stages.reduce((a, s) => a + s.ours_fp8_3cam_ms, 0);
-      const tot2 = stages.reduce((a, s) => a + (s.ours_fp8_2cam_ms ?? s.ours_fp8_3cam_ms), 0);
 
-      // ROW 1: Compact 3-Column 4-Bar Latency Comparison (BF16 vs FP8 · 3-Image & 2-Image)
-      const v3Lbl = isZh ? "三路图像" : "3-Image";
-      const v2Lbl = isZh ? "双路图像" : "2-Image";
+      // ROW 1: Compact 3-Column 3-Bar Progression (BF16 -> FP8 -> FP8+NVFP4, LIBERO 2-Image)
       const colsHtml = stages.map(st => {
-        const vRef3 = st.reference_bf16_ms;
-        const vRef2 = st.reference_bf16_2cam_ms;
-        const v3 = st.ours_fp8_3cam_ms;
-        const v2 = st.ours_fp8_2cam_ms;
-        const sp3 = (vRef3 / v3).toFixed(2);
-        const sp2 = (vRef2 != null && v2 != null) ? (vRef2 / v2).toFixed(2) : null;
-        const wRef2 = vRef2 != null ? Math.max(10, (vRef2 / vRef3) * 100) : 0;
-        const w3 = Math.max(8, (v3 / vRef3) * 100);
-        const w2 = v2 != null ? Math.max(7, (v2 / vRef3) * 100) : 0;
+        const isEnc = st.id === "encode";
+        const vRef = st.reference_bf16_2cam_ms ?? st.reference_bf16_ms;
+        const vFp8 = st.ours_fp8_2cam_ms ?? st.ours_fp8_3cam_ms;
+        const vNv4 = isEnc ? vFp8 : (st.ours_nvfp4_2cam_ms ?? vFp8);
+        const spFp8 = (vRef / vFp8).toFixed(1);
+        const spNv4 = (vRef / vNv4).toFixed(1);
+        const wFp8 = Math.max(8, (vFp8 / vRef) * 100);
+        const wNv4 = Math.max(7, (vNv4 / vRef) * 100);
+
+        const tagHtml = isEnc
+          ? `<span class="stage-prec-tag t-fp8">FP8</span>`
+          : `<span class="stage-prec-tag t-nv4">${st.id === "prefill" ? "FFN NVFP4" : "NVFP4"}</span>`;
+        const nv4Label = isEnc
+          ? `${vFp8.toFixed(2)} ms <span class="sbar-sp">(${isZh ? "共用" : "FP8"})</span>`
+          : `${vNv4.toFixed(2)} ms <span class="sbar-sp">(${spNv4}×)</span>`;
 
         return `
           <div class="stage-col">
             <div class="stage-col-top">
               <span class="stage-compact-name">${st.short_label}</span>
-              <span class="white-pill"><span style="color:${STAGE_PAL.fp8_3c_txt};">${v3Lbl} ${sp3}×</span>${sp2 ? ` · <span style="color:${STAGE_PAL.fp8_2c_txt};">${v2Lbl} ${sp2}×</span>` : ""}</span>
+              ${tagHtml}
             </div>
             <div class="stage-bars-col">
               <div class="sbar-line">
-                <div class="sbar-track"><div class="sbar-fill" style="width:100%; background:${STAGE_PAL.bf16_3c};"></div></div>
-                <span class="sbar-val" style="color:${STAGE_PAL.bf16_3c_txt};">${vRef3.toFixed(2)} ms</span>
+                <div class="sbar-track"><div class="sbar-fill" style="width:100%; background:${STAGE_PAL.bf16};"></div></div>
+                <span class="sbar-val" style="color:${STAGE_PAL.bf16_txt};">${vRef.toFixed(2)} ms</span>
               </div>
-              ${vRef2 != null ? `
               <div class="sbar-line">
-                <div class="sbar-track"><div class="sbar-fill" style="width:${wRef2.toFixed(1)}%; background:${STAGE_PAL.bf16_2c};"></div></div>
-                <span class="sbar-val" style="color:${STAGE_PAL.bf16_2c_txt};">${vRef2.toFixed(2)} ms</span>
-              </div>` : ""}
-              <div class="sbar-line">
-                <div class="sbar-track"><div class="sbar-fill" style="width:${w3.toFixed(1)}%; background:${STAGE_PAL.fp8_3c};"></div></div>
-                <span class="sbar-val" style="color:${STAGE_PAL.fp8_3c_txt};">${v3.toFixed(2)} ms</span>
+                <div class="sbar-track"><div class="sbar-fill" style="width:${wFp8.toFixed(1)}%; background:${STAGE_PAL.fp8};"></div></div>
+                <span class="sbar-val" style="color:${STAGE_PAL.fp8_txt};">${vFp8.toFixed(2)} ms <span class="sbar-sp">(${spFp8}×)</span></span>
               </div>
-              ${v2 != null ? `
               <div class="sbar-line">
-                <div class="sbar-track"><div class="sbar-fill" style="width:${w2.toFixed(1)}%; background:${STAGE_PAL.fp8_2c};"></div></div>
-                <span class="sbar-val" style="color:${STAGE_PAL.fp8_2c_txt};">${v2.toFixed(2)} ms</span>
-              </div>` : ""}
+                <div class="sbar-track"><div class="sbar-fill" style="width:${wNv4.toFixed(1)}%; background:${isEnc ? STAGE_PAL.fp8 : STAGE_PAL.nv4}; opacity:${isEnc ? 0.55 : 1};"></div></div>
+                <span class="sbar-val" style="color:${isEnc ? STAGE_PAL.fp8_txt : STAGE_PAL.nv4_txt};">${nv4Label}</span>
+              </div>
             </div>
           </div>`;
       }).join("");
 
       document.getElementById("stage-overview-root").innerHTML = `
         <div class="stage-panel-head">
-          <span class="stage-panel-title">${isZh ? "各阶段独立耗时 · BF16 vs FP8" : "STAGE LATENCY · BF16/FP8"}</span>
-          <div class="stage-head-right">
-            <div class="stage-ov-legend">
-              <span class="swatch-lbl"><span class="swatch" style="background:${STAGE_PAL.bf16_3c};"></span>${isZh ? "BF16 三路图像" : "BF16 3-Image"}</span>
-              <span class="swatch-lbl"><span class="swatch" style="background:${STAGE_PAL.bf16_2c};"></span>${isZh ? "BF16 双路图像" : "BF16 2-Image"}</span>
-              <span class="swatch-lbl"><span class="swatch" style="background:${STAGE_PAL.fp8_3c};"></span>${isZh ? "FP8 三路图像" : "FP8 3-Image"}</span>
-              <span class="swatch-lbl"><span class="swatch" style="background:${STAGE_PAL.fp8_2c};"></span>${isZh ? "FP8 双路图像" : "FP8 2-Image"}</span>
-            </div>
-            <span class="white-pill"><span style="color:${STAGE_PAL.fp8_3c_txt};">${v3Lbl} ${(totRef3 / tot3).toFixed(2)}×</span> (${tot3.toFixed(1)} ms) · <span style="color:${STAGE_PAL.fp8_2c_txt};">${v2Lbl} ${(totRef2 / tot2).toFixed(2)}×</span> (${tot2.toFixed(1)} ms)</span>
+          <span class="stage-panel-title">${isZh ? "各阶段独立耗时 · BF16 → FP8 → FP8+NVFP4" : "STAGE LATENCY · BF16 → FP8 → FP8+NVFP4"}</span>
+          <div class="stage-ov-legend">
+            <span class="swatch-lbl"><span class="swatch" style="background:${STAGE_PAL.bf16};"></span>BF16</span>
+            <span class="swatch-lbl"><span class="swatch" style="background:${STAGE_PAL.fp8};"></span>FP8</span>
+            <span class="swatch-lbl"><span class="swatch" style="background:${STAGE_PAL.nv4};"></span>FP8+NVFP4</span>
           </div>
         </div>
         <div class="stage-3col">${colsHtml}</div>`;
 
-      // ROW 2: Scheme E White Mini-Card 9px Donut Triplets (v1.0 NSYS)
+      // ROW 2: Side-by-Side FP8 vs FP8+NVFP4 NSYS Donut Triplets (LIBERO 2-Image)
       const order = ["FFN (FC1+FC2)", "Attention (QKV+Attn+O)", "Norm", "Others"];
       const strokeW = 9;
       const trackW = 13;
-      const renderNsysPanel = (title, totKey, brkKey, cardCls) => {
-        const totSum = stages.reduce((a, s) => a + (s[totKey] ?? s.nsys_total_ms), 0);
+      const renderNsysPanel = (title, totKey, brkKey, cardCls, markEncFp8) => {
+        const totSum = stages.reduce((a, s) => a + (s[totKey] ?? s.nsys_total_2cam_ms), 0);
         const tiles = stages.map(st => {
-          const items = st[brkKey] || st.kernel_breakdown_ms;
-          const totMs = st[totKey] ?? st.nsys_total_ms;
+          const items = st[brkKey] || st.kernel_breakdown_2cam_ms;
+          const totMs = st[totKey] ?? st.nsys_total_2cam_ms;
           const grouped = Object.fromEntries(order.map(k => [k, 0]));
           items.forEach(x => { grouped[mapKernelGroup(x.group)] += x.ms; });
           const segTot = Object.values(grouped).reduce((a, b) => a + b, 0);
@@ -2153,6 +2227,7 @@ IMAGE_COUNT=3 <span class="tok-k">uv run</span> <span class="tok-f">--locked</sp
 
           const ffnP = Math.round((grouped["FFN (FC1+FC2)"] / segTot) * 100);
           const attnP = Math.round((grouped["Attention (QKV+Attn+O)"] / segTot) * 100);
+          const encNote = markEncFp8 && st.id === "encode" ? " · FP8" : "";
           return `
             <div class="donut-tile">
               <svg width="112" height="112" viewBox="0 0 112 112" aria-label="${st.short_label}">
@@ -2161,9 +2236,9 @@ IMAGE_COUNT=3 <span class="tok-k">uv run</span> <span class="tok-f">--locked</sp
                 <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="14.8" font-weight="800" fill="#1C2522">${totMs.toFixed(2)}</text>
                 <text x="${cx}" y="${cy + 12}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.2" font-weight="700" fill="#5C6863">ms</text>
               </svg>
-              <div class="donut-stage">${st.short_label}</div>
+              <div class="donut-stage">${st.short_label}${encNote}</div>
               <div class="donut-stat">
-                <span style="color:${STAGE_PAL.fp8_3c_txt};">FFN ${ffnP}%</span><span class="donut-sep"> · </span><span style="color:${STAGE_PAL.fp8_2c_txt};">Attn ${attnP}%</span>
+                <span style="color:#1E696A;">FFN ${ffnP}%</span><span class="donut-sep"> · </span><span style="color:#A67617;">Attn ${attnP}%</span>
               </div>
             </div>`;
         }).join("");
@@ -2179,8 +2254,8 @@ IMAGE_COUNT=3 <span class="tok-k">uv run</span> <span class="tok-f">--locked</sp
       };
 
       document.getElementById("nsys-split-root").innerHTML =
-        renderNsysPanel(isZh ? "三路图像 · 算子耗时占比" : "3-IMAGE KERNEL SHARE", "nsys_total_ms", "kernel_breakdown_ms", "nsys-3c") +
-        renderNsysPanel(isZh ? "双路图像 · 算子耗时占比" : "2-IMAGE KERNEL SHARE", "nsys_total_2cam_ms", "kernel_breakdown_2cam_ms", "nsys-2c");
+        renderNsysPanel(isZh ? "FP8 · 算子耗时占比" : "FP8 · KERNEL SHARE", "nsys_total_2cam_ms", "kernel_breakdown_2cam_ms", "nsys-fp8", false) +
+        renderNsysPanel(isZh ? "FP8+NVFP4 · 算子耗时占比" : "FP8+NVFP4 · KERNEL SHARE", "nsys_total_nvfp4_2cam_ms", "kernel_breakdown_nvfp4_2cam_ms", "nsys-nv4", true);
 
       const tip = document.getElementById("stage-tip");
       if (tip) {
@@ -2194,13 +2269,21 @@ IMAGE_COUNT=3 <span class="tok-k">uv run</span> <span class="tok-f">--locked</sp
       const legLabels = {
         "FFN (FC1+FC2)": "FFN (FC1+FC2)",
         "Attention (QKV+Attn+O)": "Attention (QKV+Attn+O)",
-        "Norm": "Norm",
+        "Norm": "Norm + Quant",
         "Others": isZh ? "Others（Patch / RoPE / Action）" : "Others (Patch / RoPE / Action)"
       };
+      const enc3 = stages[0].ours_nvfp4_3cam_ms ?? 3.021;
+      const pre3 = stages[1].ours_nvfp4_3cam_ms ?? 10.292;
+      const den3 = stages[2].ours_nvfp4_3cam_ms ?? 9.440;
+      const footNote = isZh
+        ? `<strong>补充说明：</strong>以上展示 LIBERO 主口径（712 tokens）；三阶段融合单图共 ${fg.in_graph_kernels_nvfp4.toLocaleString()} 个内核（${fg.stage_kernel_composition_nvfp4}），图内跨阶段 D2D 拷贝为 0 B。保留第 3 路零填充占位（968 tokens）时，FP8+NVFP4 三阶段独立耗时为 ${enc3.toFixed(2)} / ${pre3.toFixed(2)} / ${den3.toFixed(2)} ms。`
+        : `<strong>Note:</strong> Shown for LIBERO’s 2 active cameras (712 tokens); the fused 3-stage CUDA Graph launches ${fg.in_graph_kernels_nvfp4.toLocaleString()} kernels (${fg.stage_kernel_composition_nvfp4}) with 0 B in-graph cross-stage D2D copy. With the 3rd zero-padded slot retained (968 tokens), standalone FP8+NVFP4 stages run in ${enc3.toFixed(2)} / ${pre3.toFixed(2)} / ${den3.toFixed(2)} ms.`;
+
       document.getElementById("nsys-legend-root").innerHTML = `
         <div class="nsys-legend-items">
           ${order.map(k => `<span class="swatch-lbl"><span class="swatch" style="background:${GROUP_COLORS[k]};"></span>${legLabels[k]}</span>`).join("")}
-        </div>`;
+        </div>
+        <div class="stage-foot-note">${footNote}</div>`;
     }
 
     /* ===== Native Retina HTML5 Synchronized Race Player ===== */
@@ -2217,27 +2300,46 @@ IMAGE_COUNT=3 <span class="tok-k">uv run</span> <span class="tok-f">--locked</sp
     function buildRaceDOM() {
       const byId = Object.fromEntries(DATA.latency.backends.map(b => [b.id, b]));
       const isZh = state.lang === "zh";
-      const hero = byId.ours_fp8_2cam?.maxn_e2e_ms ? byId.ours_fp8_2cam : byId.ours_fp8_3cam;
-      const heroLabel = byId.ours_fp8_2cam?.maxn_e2e_ms
-        ? (isZh ? "ThorInfer FP8（双路图像）" : "ThorInfer FP8 (2-Image)")
-        : (isZh ? "ThorInfer FP8（三路图像）" : "ThorInfer FP8 (3-Image)");
+      const isNv4 = state.racePrec === "nvfp4";
+      const nvUrl = DATA.external_references?.nvidia_jetson_ai_lab?.url || NV_REF_URL;
 
-      const rowDefs = [
-        {
-          id: "r30", hz: 30, powerKey: "maxn_e2e_ms", badgeCls: "pill-mint",
-          badge: "33.3 ms / call · replan=1",
-          title: isZh
-            ? "30 Hz 常见 RGB 相机帧率（如 RealSense / ZED）"
-            : "30 Hz Standard RGB Camera Rate (RealSense / ZED)"
-        },
-        {
-          id: "r20", hz: 20, powerKey: "maxn_e2e_ms", badgeCls: "pill-peri",
-          badge: "50.0 ms / call · replan=1",
-          title: isZh
-            ? "20 Hz LIBERO 官方仿真控制频率"
-            : "20 Hz Official LIBERO Control Rate"
-        }
-      ];
+      const hdrEl = document.getElementById("race-hdr-title");
+      if (hdrEl) {
+        hdrEl.textContent = isNv4
+          ? (isZh ? "ThorInfer · MAXN 下 50 Hz 与 30 Hz 连续重规划模拟对比" : "ThorInfer · 50 Hz & 30 Hz Continuous Replanning Simulation (MAXN)")
+          : (isZh ? "ThorInfer · MAXN 下 30 Hz 与 20 Hz 连续重规划模拟对比" : "ThorInfer · 30 Hz & 20 Hz Continuous Replanning Simulation (MAXN)");
+      }
+
+      const trtBackend = isNv4 ? byId.nvidia_trt_fp8_nvfp4_ref : byId.nvidia_trt_fp8;
+      const trtName = isNv4 ? "NVIDIA TRT FP8+NVFP4" : "NVIDIA TRT FP8";
+      const heroBackend = isNv4 ? (byId.ours_nvfp4_2cam || byId.ours_fp8_2cam) : byId.ours_fp8_2cam;
+      const heroName = isNv4 ? "ThorInfer FP8+NVFP4" : "ThorInfer FP8";
+
+      const rowDefs = isNv4
+        ? [
+            {
+              id: "r50", hz: 50, badgeCls: "pill-mint",
+              badge: "20.0 ms / call · replan=1",
+              title: isZh ? "50 Hz 高频真机控制频率（如 ALOHA / π0）" : "50 Hz High-Rate Control Budget (ALOHA / π0)"
+            },
+            {
+              id: "r30", hz: 30, badgeCls: "pill-peri",
+              badge: "33.3 ms / call · replan=1",
+              title: isZh ? "30 Hz 常见 RGB 相机帧率（如 RealSense / ZED）" : "30 Hz Standard RGB Camera Rate (RealSense / ZED)"
+            }
+          ]
+        : [
+            {
+              id: "r30", hz: 30, badgeCls: "pill-mint",
+              badge: "33.3 ms / call · replan=1",
+              title: isZh ? "30 Hz 常见 RGB 相机帧率（如 RealSense / ZED）" : "30 Hz Standard RGB Camera Rate (RealSense / ZED)"
+            },
+            {
+              id: "r20", hz: 20, badgeCls: "pill-peri",
+              badge: "50.0 ms / call · replan=1",
+              title: isZh ? "20 Hz LIBERO 官方仿真控制频率" : "20 Hz Official LIBERO Control Rate"
+            }
+          ];
 
       const legEl = document.getElementById("race-legend");
       if (legEl) {
@@ -2255,19 +2357,15 @@ IMAGE_COUNT=3 <span class="tok-k">uv run</span> <span class="tok-f">--locked</sp
       const root = document.getElementById("race-rows-root");
       raceState.lanes = [];
       let maxFin = 0;
-      const rowStats = {};
 
       root.innerHTML = rowDefs.map(r => {
         const budget = 1000.0 / r.hz;
         const specs = [
-          { name: "PyTorch BF16 (eager)", ms: byId.baseline_eager[r.powerKey], cls: "lane-oat", doneCls: "done-pt", role: "pt" },
-          { name: "NVIDIA TensorRT FP8", ms: byId.nvidia_trt_fp8[r.powerKey], cls: "lane-peri", doneCls: "done-trt", role: "trt" },
-          { name: heroLabel, ms: hero[r.powerKey], cls: "lane-mint", doneCls: "done-hero", role: "hero" }
+          { name: "PyTorch BF16 (eager)", ms: byId.baseline_eager.maxn_e2e_ms, cls: "lane-oat", doneCls: "done-pt", role: "pt" },
+          { name: trtName, ms: trtBackend.maxn_e2e_ms, cls: "lane-peri", doneCls: "done-trt", role: "trt" },
+          { name: heroName, ms: heroBackend.maxn_e2e_ms, cls: "lane-mint", doneCls: "done-hero", role: "hero" }
         ];
         const heroFin = RACE_SHEET.steps * (Math.max(budget, specs[2].ms) / 1000.0);
-        const trtFin  = RACE_SHEET.steps * (Math.max(budget, specs[1].ms) / 1000.0);
-        const ptFin   = RACE_SHEET.steps * (Math.max(budget, specs[0].ms) / 1000.0);
-        rowStats[r.id] = { heroFin, trtFin, ptFin };
 
         const cardsHtml = specs.map((sp, idx) => {
           const effDtMs = Math.max(budget, sp.ms);
@@ -2345,14 +2443,21 @@ IMAGE_COUNT=3 <span class="tok-k">uv run</span> <span class="tok-f">--locked</sp
       const scrub = document.getElementById("race-scrub");
       scrub.max = raceState.totalDur.toFixed(2);
 
-      const o3Maxn = byId.ours_fp8_3cam.maxn_e2e_ms;
+      const ipcNv = DATA.ipc_loopback_maxn?.nvfp4_2cam || DATA.ipc_loopback_maxn || FALLBACK_DATA.ipc_loopback_maxn;
+      const ipcFp = DATA.ipc_loopback_maxn?.fp8_2cam || FALLBACK_DATA.ipc_loopback_maxn.fp8_2cam;
+      const nvRtt = ipcNv.client_rtt_ms?.mean ?? 19.689;
+      const nvWs  = ipcNv.ws_overhead_ms?.mean ?? 0.557;
+      const fpRtt = ipcFp.client_rtt_ms?.mean ?? 28.455;
+      const trtFp8Ms = byId.nvidia_trt_fp8?.maxn_e2e_ms ?? 54.0;
+      const trtNv4Ms = byId.nvidia_trt_fp8_nvfp4_ref?.maxn_e2e_ms ?? 48.84;
+
       const discEl = document.getElementById("race-disclaimer");
       if (discEl) {
         discEl.innerHTML = isZh
-          ? `<div class="race-disc-line"><strong>模拟口径：</strong>沿同一条 ${RACE_SHEET.steps} 步轨迹（<code>replan=1</code>），按各后端 MAXN 实测 <code>policy_e2e</code> 均值与目标步频预算推演时间轴（三路图像 ${o3Maxn.toFixed(1)} ms 同样满足 30 Hz 预算）。</div>
-             <div class="race-disc-line"><strong>测量边界：</strong>仅用于直观呈现推理延迟差异，不代表真实闭环任务耗时，且未计入网络通信、仿真步进与真机执行开销。</div>`
-          : `<div class="race-disc-line"><strong>Simulation Setup:</strong> Plays back the same ${RACE_SHEET.steps}-step trajectory (<code>replan=1</code>) paced by each backend’s measured MAXN mean <code>policy_e2e</code> latency against target budgets (3-Image ${o3Maxn.toFixed(1)} ms also clears 30 Hz).</div>
-             <div class="race-disc-line"><strong>Scope Boundary:</strong> Illustrates inference-latency differences only; does not represent real closed-loop task duration and excludes network, simulation, and actuation overhead.</div>`;
+          ? `<div class="race-disc-line"><strong>模拟口径：</strong>沿同一条 ${RACE_SHEET.steps} 步轨迹（<code>replan=1</code>），按各后端 MAXN <code>policy_e2e</code> 延迟与目标控制频率预算推演时间轴。计入本机 WebSocket 环回通信（+${nvWs.toFixed(2)} ms）后，ThorInfer FP8+NVFP4 实测 RTT 为 ${nvRtt.toFixed(1)} ms（${(1000 / nvRtt).toFixed(1)} Hz），仍处于 50 Hz 预算内（FP8 环回 RTT 为 ${fpRtt.toFixed(1)} ms / ${(1000 / fpRtt).toFixed(1)} Hz）。</div>
+             <div class="race-disc-line"><strong>边界与外部来源：</strong>仅演示推理延迟差异（不含网络、仿真步进与真机执行开销）；NVIDIA TRT 延迟（FP8+NVFP4 ${trtNv4Ms.toFixed(1)} ms、FP8 ~${trtFp8Ms.toFixed(0)} ms）引自 <a href="${nvUrl}" target="_blank" rel="noopener">NVIDIA Jetson AI Lab 官方教程 ↗</a>。</div>`
+          : `<div class="race-disc-line"><strong>Simulation Setup:</strong> Plays back the same ${RACE_SHEET.steps}-step trajectory (<code>replan=1</code>) paced by each backend’s MAXN <code>policy_e2e</code> latency against target control budgets. Including real localhost WebSocket IPC (+${nvWs.toFixed(2)} ms), ThorInfer FP8+NVFP4 RTT is ${nvRtt.toFixed(1)} ms (${(1000 / nvRtt).toFixed(1)} Hz), still within the 20.0 ms 50 Hz budget (FP8 IPC RTT: ${fpRtt.toFixed(1)} ms / ${(1000 / fpRtt).toFixed(1)} Hz).</div>
+             <div class="race-disc-line"><strong>Scope &amp; External Source:</strong> Illustrates inference-latency differences only (excludes network, simulator step, and actuation overhead). NVIDIA TRT latencies (FP8+NVFP4 ${trtNv4Ms.toFixed(1)} ms, FP8 ~${trtFp8Ms.toFixed(0)} ms) from <a href="${nvUrl}" target="_blank" rel="noopener">NVIDIA Jetson AI Lab (openpi_on_thor) ↗</a>.</div>`;
       }
 
       raceState.lanes.forEach(ln => {
@@ -2541,10 +2646,22 @@ IMAGE_COUNT=3 <span class="tok-k">uv run</span> <span class="tok-f">--locked</sp
       document.querySelectorAll("[data-power]").forEach(b => b.classList.toggle("active", b === btn));
       renderLatency();
     }));
+    document.querySelectorAll("[data-race-prec]").forEach(btn => btn.addEventListener("click", () => {
+      state.racePrec = btn.dataset.racePrec;
+      document.querySelectorAll("[data-race-prec]").forEach(b => b.classList.toggle("active", b === btn));
+      raceState.t = 0;
+      raceState.lastTs = null;
+      buildRaceDOM();
+    }));
     document.querySelectorAll("[data-metric]").forEach(btn => btn.addEventListener("click", () => {
       state.metric = btn.dataset.metric;
       document.querySelectorAll("[data-metric]").forEach(b => b.classList.toggle("active", b === btn));
       renderLatency();
+    }));
+    document.querySelectorAll("[data-qs-pack]").forEach(btn => btn.addEventListener("click", () => {
+      state.qsTab = btn.dataset.qsPack;
+      document.querySelectorAll("[data-qs-pack]").forEach(b => b.classList.toggle("active", b === btn));
+      renderQuickstart();
     }));
     document.addEventListener("click", e => {
       const btn = e.target.closest?.(".copy-btn[data-copy-raw]");

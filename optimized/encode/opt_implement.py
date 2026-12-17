@@ -22,6 +22,7 @@ from optimized.utils.cuda_graph import capture_cuda_graph
 from optimized.utils.pdl import resolve_pdl
 
 SUPPORTED_IMAGE_COUNTS = (IMG2_IMAGE_COUNT, IMG3_IMAGE_COUNT)
+SUPPORTED_PRECISIONS = ("fp8",)
 
 
 class _Linear(NamedTuple):
@@ -172,3 +173,4 @@ def encode(images, img_masks, lang_tokens, lang_masks, weights, config):
 
 
 encode.SUPPORTED_IMAGE_COUNTS = SUPPORTED_IMAGE_COUNTS
+encode.SUPPORTED_PRECISIONS = SUPPORTED_PRECISIONS

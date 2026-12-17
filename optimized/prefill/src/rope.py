@@ -1,6 +1,8 @@
 # Copyright (c) 2026 JL Zhan.
 # SPDX-License-Identifier: Apache-2.0
 
+"""RoPE half-dimension rotation, FP8 Q/K/V packing, and BF16 KV cache writeback."""
+
 import triton
 import triton.language as tl
 from triton.language.extra.cuda import gdc_launch_dependents, gdc_wait

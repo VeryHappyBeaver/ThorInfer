@@ -5,10 +5,16 @@ calibration for fast onboarding on Jetson AGX Thor. Honors HF_ENDPOINT mirrors
 (e.g. HF_ENDPOINT=https://hf-mirror.com) and HF_TOKEN (for private pre-release repos).
 
 From the repository root:
-    # Fast pack (~3.42 GiB): pre-packed SM110 FP8 stage weights + config + norm_stats + tokenizer
+    # NVFP4 pack (~2.60 GiB): pre-packed SM110 FP8+NVFP4 stage weights + config + norm_stats + tokenizer
+    uv run --locked --project envs/optimized python scripts/download_weights.py --pack nvfp4
+
+    # Fast FP8 pack (~3.42 GiB, v1.0 compatible): pre-packed SM110 FP8 stage weights + tokenizer
     uv run --locked --project envs/optimized python scripts/download_weights.py --pack fast
 
-    # Full pack (~10.19 GiB): also includes PyTorch BF16 model.safetensors + task_00 stage-test fixtures
+    # All packed pack (~4.63 GiB): both FP8 and FP8+NVFP4 pre-packed stage weights + tokenizer
+    uv run --locked --project envs/optimized python scripts/download_weights.py --pack all
+
+    # Full pack (~11.41 GiB): also includes PyTorch BF16 model.safetensors + task_00 stage-test fixtures
     uv run --locked --project envs/optimized python scripts/download_weights.py --pack full
 
     # Fixtures only (~42 MiB): task_00 images_{2,3}/{model,stages}.pt for optimized/*/test.py
@@ -23,23 +29,34 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+import time
 
-from huggingface_hub import snapshot_download
+from huggingface_hub import hf_hub_download, snapshot_download
 
 DEFAULT_REPO_ID = "VeryHappyBeaver/ThorInfer-pi05-libero"
 DEFAULT_CHECKPOINTS = Path("checkpoints")
 DEFAULT_DATASET = Path("dataset/pi05_libero")
 
-FAST_PATTERNS = [
+COMMON_PATTERNS = [
     "pi05_libero_pytorch/config.json",
     "pi05_libero_pytorch/assets/physical-intelligence/libero/norm_stats.json",
     "pi05_libero_pytorch/calibration_amax.safetensors",
     "pi05_libero_pytorch/calibration_noise.safetensors",
     "pi05_libero_pytorch/encode_opt.safetensors",
+]
+FP8_EXTRA_PATTERNS = [
     "pi05_libero_pytorch/prefill_opt.safetensors",
     "pi05_libero_pytorch/denoise_opt.safetensors",
-    "tokenizer/paligemma_tokenizer.model",
 ]
+NVFP4_EXTRA_PATTERNS = [
+    "pi05_libero_pytorch/prefill_nvfp4_opt.safetensors",
+    "pi05_libero_pytorch/denoise_nvfp4_opt.safetensors",
+]
+TOKENIZER_HF_REL = "tokenizer/paligemma_tokenizer.model"
+
+FAST_PATTERNS = [*COMMON_PATTERNS, *FP8_EXTRA_PATTERNS, TOKENIZER_HF_REL]
+NVFP4_PATTERNS = [*COMMON_PATTERNS, *NVFP4_EXTRA_PATTERNS, TOKENIZER_HF_REL]
+ALL_PACKED_PATTERNS = [*COMMON_PATTERNS, *FP8_EXTRA_PATTERNS, *NVFP4_EXTRA_PATTERNS, TOKENIZER_HF_REL]
 FULL_EXTRA_PATTERNS = [
     "pi05_libero_pytorch/model.safetensors",
 ]
@@ -50,7 +67,6 @@ FIXTURE_PATTERNS = [
     "fixtures/libero_spatial/task_00/images_2/model.pt",
     "fixtures/libero_spatial/task_00/images_2/stages.pt",
 ]
-TOKENIZER_HF_REL = "tokenizer/paligemma_tokenizer.model"
 
 
 def default_tokenizer_dest() -> Path:
@@ -86,17 +102,85 @@ def fmt_size(num_bytes: int) -> str:
     return f"{num_bytes / (1024 ** 2):.1f} MiB"
 
 
+def _reset_hf_http_sessions() -> None:
+    try:
+        from huggingface_hub.utils._http import reset_sessions
+
+        reset_sessions()
+    except Exception:
+        pass
+
+
+def _retry_hf_call(fn, *, attempts: int = 3, base_delay: float = 1.0):
+    """Retry transient HF Hub connection drops (e.g. stale keep-alive sockets after large downloads)."""
+    from huggingface_hub.errors import (
+        DisabledRepoError,
+        EntryNotFoundError,
+        GatedRepoError,
+        HFValidationError,
+        RepositoryNotFoundError,
+        RevisionNotFoundError,
+    )
+
+    fatal = (
+        DisabledRepoError,
+        EntryNotFoundError,
+        GatedRepoError,
+        HFValidationError,
+        RepositoryNotFoundError,
+        RevisionNotFoundError,
+    )
+    last_exc: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            return fn()
+        except fatal:
+            raise
+        except Exception as exc:
+            last_exc = exc
+            if attempt >= attempts:
+                raise
+            delay = base_delay * attempt
+            print(
+                f"[warn] Transient Hugging Face request error ({exc.__class__.__name__}); "
+                f"resetting HTTP session and retrying ({attempt}/{attempts - 1}) in {delay:.0f}s...",
+                flush=True,
+            )
+            _reset_hf_http_sessions()
+            time.sleep(delay)
+    assert last_exc is not None
+    raise last_exc
+
+
+def _fetch_hf_sha256sums(repo_id: str, revision: str | None, token: str | None) -> dict[str, str]:
+    with tempfile.TemporaryDirectory(prefix=".hf_meta_") as meta_str:
+        meta_dir = Path(meta_str)
+        _retry_hf_call(
+            lambda: hf_hub_download(
+                repo_id=repo_id,
+                filename="SHA256SUMS",
+                repo_type="model",
+                revision=revision,
+                local_dir=str(meta_dir),
+                token=token,
+            )
+        )
+        return parse_sha256sums(meta_dir / "SHA256SUMS")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-id", default=DEFAULT_REPO_ID, help="Hugging Face model repo ID")
     parser.add_argument("--revision", default=None, help="Optional Git revision / tag on Hugging Face")
     parser.add_argument(
         "--pack",
-        choices=("fast", "full", "fixtures"),
+        choices=("fast", "nvfp4", "all", "full", "fixtures"),
         default="fast",
         help=(
             "Download preset: 'fast' (3.42 GiB FP8 + tokenizer), "
-            "'full' (10.19 GiB incl. BF16 model.safetensors + task_00 fixtures), "
+            "'nvfp4' (2.60 GiB FP8+NVFP4 + tokenizer), "
+            "'all' (4.63 GiB FP8 + NVFP4 + tokenizer), "
+            "'full' (11.41 GiB incl. BF16 model.safetensors + task_00 fixtures), "
             "or 'fixtures' (42 MiB task_00 stage-test fixtures only)"
         ),
     )
@@ -127,8 +211,14 @@ def main() -> None:
     if args.pack == "fast":
         ckpt_patterns = list(FAST_PATTERNS)
         fixture_patterns: list[str] = []
+    elif args.pack == "nvfp4":
+        ckpt_patterns = list(NVFP4_PATTERNS)
+        fixture_patterns = []
+    elif args.pack == "all":
+        ckpt_patterns = list(ALL_PACKED_PATTERNS)
+        fixture_patterns = []
     elif args.pack == "full":
-        ckpt_patterns = list(FAST_PATTERNS) + list(FULL_EXTRA_PATTERNS)
+        ckpt_patterns = list(ALL_PACKED_PATTERNS) + list(FULL_EXTRA_PATTERNS)
         fixture_patterns = list(FIXTURE_PATTERNS)
     else:
         ckpt_patterns = []
@@ -144,17 +234,25 @@ def main() -> None:
     if os.getenv("HF_ENDPOINT"):
         print(f"Using HF_ENDPOINT={os.getenv('HF_ENDPOINT')}", flush=True)
 
+    # Prefetch HF SHA256SUMS before large downloads so verification needs no post-download HTTP round-trip
+    # (avoids stale keep-alive RemoteDisconnected after multi-minute downloads).
+    hf_sha256sums: dict[str, str] = {}
+    if not args.skip_verify:
+        hf_sha256sums = _fetch_hf_sha256sums(args.repo_id, args.revision, token)
+
     verified_targets: list[tuple[str, Path]] = []
 
     if ckpt_patterns:
         ckpt_dir.mkdir(parents=True, exist_ok=True)
-        snapshot_download(
-            repo_id=args.repo_id,
-            repo_type="model",
-            revision=args.revision,
-            local_dir=str(ckpt_dir),
-            allow_patterns=ckpt_patterns,
-            token=token,
+        _retry_hf_call(
+            lambda: snapshot_download(
+                repo_id=args.repo_id,
+                repo_type="model",
+                revision=args.revision,
+                local_dir=str(ckpt_dir),
+                allow_patterns=ckpt_patterns,
+                token=token,
+            )
         )
         for rel in ckpt_patterns:
             verified_targets.append((rel, ckpt_dir / rel))
@@ -170,16 +268,20 @@ def main() -> None:
             print(f"[ok] Installed PaliGemma tokenizer -> {tok_dst}", flush=True)
 
     if fixture_patterns:
+        if ckpt_patterns:
+            _reset_hf_http_sessions()
         dataset_dir.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=".hf_fixtures_", dir=dataset_dir) as tmp_str:
             tmp_dir = Path(tmp_str)
-            snapshot_download(
-                repo_id=args.repo_id,
-                repo_type="model",
-                revision=args.revision,
-                local_dir=str(tmp_dir),
-                allow_patterns=fixture_patterns,
-                token=token,
+            _retry_hf_call(
+                lambda: snapshot_download(
+                    repo_id=args.repo_id,
+                    repo_type="model",
+                    revision=args.revision,
+                    local_dir=str(tmp_dir),
+                    allow_patterns=fixture_patterns,
+                    token=token,
+                )
             )
             for rel in fixture_patterns:
                 src = tmp_dir / rel
@@ -197,18 +299,8 @@ def main() -> None:
 
     # Prefer repo's local checkpoints/SHA256SUMS for checkpoint verification, plus HF SHA256SUMS for tokenizer/fixtures
     expected_map = parse_sha256sums(ckpt_dir / "SHA256SUMS")
-    with tempfile.TemporaryDirectory(prefix=".hf_meta_") as meta_str:
-        meta_dir = Path(meta_str)
-        snapshot_download(
-            repo_id=args.repo_id,
-            repo_type="model",
-            revision=args.revision,
-            local_dir=str(meta_dir),
-            allow_patterns=["SHA256SUMS"],
-            token=token,
-        )
-        for k, v in parse_sha256sums(meta_dir / "SHA256SUMS").items():
-            expected_map.setdefault(k, v)
+    for k, v in hf_sha256sums.items():
+        expected_map.setdefault(k, v)
 
     print("Verifying SHA-256 digests...", flush=True)
     for rel, target in verified_targets:

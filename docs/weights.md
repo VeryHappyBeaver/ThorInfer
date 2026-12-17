@@ -8,9 +8,10 @@
 
 | 路径 | 内容 | 所需路径 |
 | --- | --- | --- |
-| `checkpoints/SHA256SUMS` | 官方 JAX、PyTorch BF16、校准文件、三阶段 FP8 权重与 TensorRT engine 的逐文件 SHA-256 清单（共 25 项） | 全路径（Git 跟踪） |
-| `checkpoints/pi05_libero_pytorch/{encode,prefill,denoise}_opt.safetensors` | 三阶段离线打包 FP8 权重（共 `3.42 GiB`，含 `config.json`、`assets/.../norm_stats.json` 与校准文件） | 路径 A（快速体验）与路径 B |
-| `checkpoints/pi05_libero_pytorch/model.safetensors` | 官方转换后的 PyTorch BF16 权重（`6.73 GiB`） | 路径 B（校准、打包、`test.py`、baseline / TRT 对照） |
+| `checkpoints/SHA256SUMS` | 官方 JAX、PyTorch BF16、校准文件、FP8 / NVFP4 阶段权重与 TensorRT engine 的逐文件 SHA-256 清单（共 27 项） | 全路径（Git 跟踪） |
+| `checkpoints/pi05_libero_pytorch/{encode,prefill,denoise}_opt.safetensors` | 三阶段离线打包 FP8 权重（共 `3.42 GiB`，含 `config.json`、`assets/.../norm_stats.json` 与校准文件） | 路径 A（`--pack fast/all`）与路径 B |
+| `checkpoints/pi05_libero_pytorch/{prefill,denoise}_nvfp4_opt.safetensors` | `prefill` / `denoise` 离线打包 NVFP4 权重（`1.22 GiB`；配合 `encode_opt.safetensors` 与共享文件共 `2.60 GiB`，供 `PRECISION=nvfp4` 使用） | 路径 A（`--pack nvfp4/all`）与路径 B |
+| `checkpoints/pi05_libero_pytorch/model.safetensors` | 官方转换后的 PyTorch BF16 权重（`6.74 GiB`） | 路径 B（校准、打包、`test.py`、baseline / TRT 对照） |
 | `checkpoints/pi05_libero/` | 官方 JAX `params/` 与归一化 `assets/`（`11.58 GiB`，16 个文件） | 仅路径 B 从零转换需要 |
 | `checkpoints/nvidia_pi05_libero_fp8/engine/model_fp8_b1.engine` | Thor SM110 上通过闭环验收的 NVIDIA TensorRT FP8 engine（`3.43 GiB`） | 仅 NVIDIA TensorRT 对照需要 |
 
@@ -20,15 +21,23 @@
 
 | 预设（`--pack`） | 下载体积 | 包含文件 | 适用场景 |
 | --- | ---: | --- | --- |
-| `fast`（默认） | `3.42 GiB` | `encode/prefill/denoise_opt.safetensors`、`config.json`、`norm_stats.json`、`calibration_{amax,noise}.safetensors`、`paligemma_tokenizer.model` | 快速体验（`packed-only` 推理、40 组余弦、端到端/四阶段延迟、LIBERO 闭环） |
-| `full` | `10.19 GiB` | `fast` 全部文件 + `model.safetensors`（BF16）+ `task_00/images_{3,2}/{model,stages}.pt` | 单阶段 `optimized/*/test.py`、PyTorch reference/baseline 对照、重建 TensorRT engine |
+| `nvfp4` | `2.60 GiB` | `encode_opt.safetensors`、`{prefill,denoise}_nvfp4_opt.safetensors`、`config.json`、`norm_stats.json`、`calibration_{amax,noise}.safetensors`、`paligemma_tokenizer.model` | 快速体验 FP8+NVFP4（`PRECISION=nvfp4`，下载体积最小、延迟最低） |
+| `fast`（默认） | `3.42 GiB` | `encode/prefill/denoise_opt.safetensors`、`config.json`、`norm_stats.json`、`calibration_{amax,noise}.safetensors`、`paligemma_tokenizer.model` | 快速体验全三阶段 FP8（`PRECISION=fp8`，与 v1.0 完全兼容） |
+| `all` | `4.63 GiB` | 全部 5 份 FP8 + NVFP4 离线打包权重 + 共享配置/校准/tokenizer | 同机无缝切换对比 `PRECISION=fp8` 与 `PRECISION=nvfp4` |
+| `full` | `11.41 GiB` | `all` 全部文件 + `model.safetensors`（BF16）+ `task_00/images_{3,2}/{model,stages}.pt` | 单阶段 `optimized/*/test.py`、PyTorch reference/baseline 对照、重建 TensorRT engine |
 | `fixtures` | `42 MiB` | `task_00/images_{3,2}/{model,stages}.pt`（自动安装至 `dataset/pi05_libero/`） | 已有本地 BF16 权重、单独补齐 `optimized/*/test.py` 阶段回归样本 |
 
 ```bash
-# 下载 fast 精简包（推荐）
+# 下载 nvfp4 最小包（2.60 GiB，供 PRECISION=nvfp4 快速体验）
+uv run --locked --project envs/optimized python scripts/download_weights.py --pack nvfp4
+
+# 或下载 fast FP8 包（3.42 GiB，默认，与 v1.0 兼容）
 uv run --locked --project envs/optimized python scripts/download_weights.py --pack fast
 
-# 或下载 full 完整包（含 6.73 GiB BF16 model.safetensors 与 42 MiB task_00 阶段回归样本）
+# 或下载 all 全量打包权重（4.63 GiB，同时含 FP8 与 NVFP4）
+uv run --locked --project envs/optimized python scripts/download_weights.py --pack all
+
+# 或下载 full 完整包（11.41 GiB，含 6.74 GiB BF16 model.safetensors 与 42 MiB task_00 阶段回归样本）
 uv run --locked --project envs/optimized python scripts/download_weights.py --pack full
 
 # 或仅下载 task_00 阶段回归样本（42 MiB）
@@ -40,10 +49,16 @@ uv run --locked --project envs/optimized python scripts/download_weights.py --pa
 在仓库根目录核验本地权重与清单一致性：
 
 ```bash
-# 核验全部 25 项（含官方 JAX、BF16、FP8 阶段权重与 TensorRT engine）
+# 核验全部 27 项（含官方 JAX、BF16、FP8/NVFP4 阶段权重与 TensorRT engine）
 (cd checkpoints && sha256sum -c SHA256SUMS)
 
 # 仅核验 optimized FP8 所需的 7 项核心文件（对应 --pack fast）
+(cd checkpoints && awk '$2 ~ /^pi05_libero_pytorch\/(config\.json|assets\/|calibration_|(encode|prefill|denoise)_opt\.safetensors)/' SHA256SUMS | sha256sum -c -)
+
+# 仅核验 optimized FP8+NVFP4 所需的 7 项核心文件（对应 --pack nvfp4）
+(cd checkpoints && awk '$2 ~ /^pi05_libero_pytorch\/(config\.json|assets\/|calibration_|encode_opt\.safetensors|(prefill|denoise)_nvfp4_opt\.safetensors)/' SHA256SUMS | sha256sum -c -)
+
+# 仅核验全部 9 项离线打包文件（对应 --pack all）
 (cd checkpoints && awk '$2 ~ /^pi05_libero_pytorch\/(config\.json|assets\/|calibration_|.*_opt\.safetensors)/' SHA256SUMS | sha256sum -c -)
 ```
 

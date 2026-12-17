@@ -36,7 +36,7 @@ pi05_libero/
 
 ## baseline_actions.npz
 
-保存 40 份固定观测在 OpenPI PyTorch BF16 eager（`seed=7`、`num_steps=10`，与 `scripts/model_dump.py` 同噪声派生规则）下经官方 policy 后处理输出的 `[10, 7]` `float64` 动作数组，键名为 `<suite>/task_<00..09>`。用于快速体验路径（`--pack fast`，无 `model.safetensors`）直接运行 `scripts/eval_cosine.py`：
+保存 40 份固定观测在 OpenPI PyTorch BF16 eager（`seed=7`、`num_steps=10`，与 `scripts/model_dump.py` 同噪声派生规则）下经官方 policy 后处理输出的 `[10, 7]` `float64` 动作数组，键名为 `<suite>/task_<00..09>`。用于快速体验路径（`--pack nvfp4 / fast / all`，无 `model.safetensors`）直接运行 `scripts/eval_cosine.py`：
 
 ```bash
 IMAGE_COUNT=3 uv run --locked --project envs/optimized python scripts/eval_cosine.py \

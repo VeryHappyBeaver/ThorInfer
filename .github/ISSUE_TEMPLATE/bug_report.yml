@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting an issue with **ThorInfer**. Please include your Jetson Thor power mode, L4T/CUDA version, and `IMAGE_COUNT` so we can reproduce it quickly.
+        Thanks for reporting an issue with **ThorInfer**. Please include your Jetson Thor power mode, L4T/CUDA version, `PRECISION`, and `IMAGE_COUNT` so we can reproduce it quickly.
 
   - type: textarea
     id: description
@@ -47,11 +47,23 @@ body:
       required: true
 
   - type: dropdown
+    id: precision
+    attributes:
+      label: Quantization Precision (`PRECISION`)
+      options:
+        - "PRECISION=nvfp4 (FP8+NVFP4)"
+        - "PRECISION=fp8 (FP8, default)"
+        - "Per-stage override (PREFILL_PRECISION / DENOISE_PRECISION)"
+        - "N/A"
+    validations:
+      required: true
+
+  - type: dropdown
     id: env_backend
     attributes:
       label: Environment / Backend
       options:
-        - "envs/optimized (ThorInfer SM110 FP8)"
+        - "envs/optimized (ThorInfer SM110 FP8 / NVFP4)"
         - "envs/libero (LIBERO Closed-Loop Client)"
         - ".venv (OpenPI PyTorch BF16 Baseline)"
         - "envs/nvidia (NVIDIA TensorRT FP8)"

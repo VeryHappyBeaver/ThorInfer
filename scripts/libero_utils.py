@@ -35,7 +35,9 @@ def _configure_runtime() -> None:
     config_file = config_dir / "config.yaml"
     content = yaml.safe_dump(paths)
     if not config_file.exists() or config_file.read_text() != content:
-        config_file.write_text(content)
+        temporary = config_dir / f"config.yaml.{os.getpid()}.tmp"
+        temporary.write_text(content)
+        temporary.replace(config_file)
 
 
 def create_env(suite_name: str, task_id: int, seed: int = 7):

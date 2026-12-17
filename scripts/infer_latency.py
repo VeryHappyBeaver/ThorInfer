@@ -1,5 +1,6 @@
 """Measure policy.infer() E2E and five synchronized stages; print summaries only."""
 
+import gc
 import logging
 import os
 from pathlib import Path
@@ -122,6 +123,9 @@ def benchmark(policy, observation, *, warmup: int, iterations: int, timer: Stage
             actions = np.asarray(result["actions"])
             if not actions.size or not np.isfinite(actions).all():
                 raise ValueError("Expected non-empty, finite actions")
+        if i == warmup - 1:
+            # Flush startup/JIT garbage and reset GC generation counters before timed sampling.
+            gc.collect()
         if i >= warmup:
             samples[i - warmup] = timer.finish(start, end) if timer else [(end - start) / 1e6]
     return samples

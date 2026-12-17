@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-title: "ThorInfer: Real-Time FP8 pi0.5 VLA Inference on NVIDIA Jetson AGX Thor (SM110)"
+title: "ThorInfer: Real-Time FP8 & NVFP4 pi0.5 VLA Inference on NVIDIA Jetson AGX Thor (SM110)"
 message: "If you use ThorInfer in your research or robotics deployment, please cite it using the metadata below."
 type: software
 authors:
@@ -8,8 +8,8 @@ authors:
 repository-code: "https://github.com/VeryHappyBeaver/ThorInfer"
 url: "https://veryhappybeaver.github.io/ThorInfer/"
 license: Apache-2.0
-version: "1.0.0"
-date-released: "2026-12-15"
+version: "1.1.0"
+date-released: "2026-12-17"
 keywords:
   - robotics
   - vision-language-action
@@ -20,5 +20,6 @@ keywords:
   - blackwell
   - sm110
   - fp8
+  - nvfp4
   - cute-dsl
   - triton

@@ -158,7 +158,7 @@ uv sync --locked --check --project envs/optimized
 
 optimized 的阶段测试和推理服务统一使用 `uv run --locked --project envs/optimized python ...`。阶段测试命令见 [optimized 阶段测试](usage.md#optimized-阶段测试)。LIBERO 客户端仍在 `envs/libero` 环境运行，通过 WebSocket 连接 optimized 服务。
 
-`uv pip check --python envs/optimized/.venv/bin/python` 会报告 baseline 已说明的三项 OpenPI 差异，以及 PyTorch 要求 Triton 3.5.1 而实际为 3.7.1，共四项；其他差异需排查。当前验证范围为 eager 推理和手工 CUDA Graph，`torch.compile` 尚未验收；现有编译辅助代码中的 `get_ptxas()` 在新版需要传入架构参数，启用 compile 模式前需适配并单独验证。
+`uv pip check --python envs/optimized/.venv/bin/python` 会报告 baseline 已说明的三项 OpenPI 差异，以及 PyTorch 要求 Triton 3.5.1 而实际为 3.7.1，共四项；其他差异需排查。当前验证范围为 eager 推理、定制算子与三阶段融合 CUDA Graph，`torch.compile` 尚未验收；现有编译辅助代码中的 `get_ptxas()` 在新版需要传入架构参数，启用 compile 模式前需适配并单独验证。
 
 ## LIBERO 仿真环境
 
@@ -210,7 +210,7 @@ PY
 
 ### 运行设置
 
-当前 `scripts/libero_export.py` 会通过公共函数自动初始化项目路径和 EGL，使用方式见 [脚本文档](usage.md)。下面的手工路径初始化和环境变量设置用于直接运行官方接口及本页环境检查。
+当前 `scripts/libero_{export,episode,benchmark}.py` 均会通过 `libero_utils.py` 自动初始化项目路径和 EGL，使用方式见 [脚本文档](usage.md)。下面的手工路径初始化和环境变量设置用于直接运行官方接口及本页环境检查。
 
 在运行仿真的终端中，从仓库根目录设置：
 

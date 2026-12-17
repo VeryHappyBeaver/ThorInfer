@@ -65,6 +65,7 @@ htmlcov/
 /wandb/
 /experiments/
 *.log
+MUJOCO_LOG.TXT
 
 # Temporary directories at any depth
 temp/

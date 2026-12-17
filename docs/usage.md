@@ -84,7 +84,7 @@ observation["prompt"] = observation["prompt"].item()
 
 ## π0.5 推理与服务
 
-`scripts/infer.py` 复用 OpenPI 的模型加载、输入预处理、动作后处理和 WebSocket 协议。固定使用 `pi05_libero` 配置与 CUDA；baseline 使用官方 BF16 精度策略（部分参数保留 FP32），关闭 `torch.compile`，以 eager 方式运行；optimized 直接调用 FP8 优化 kernel，不区分 eager/compile 模式。先按 [权重文档](weights.md) 准备转换后的 PyTorch 权重及归一化资产。
+`scripts/infer.py` 复用 OpenPI 的模型加载、输入预处理、动作后处理和 WebSocket 协议。固定使用 `pi05_libero` 配置与 CUDA；baseline 使用官方 BF16 精度策略（部分参数保留 FP32），关闭 `torch.compile`，以 eager 方式运行；optimized 直接调用 FP8 / FP8+NVFP4 优化 kernel，不区分 eager/compile 模式。先按 [权重文档](weights.md) 准备转换后的 PyTorch 权重及归一化资产。
 
 | 入口 | 功能 | 运行环境 |
 | --- | --- | --- |
@@ -96,12 +96,15 @@ observation["prompt"] = observation["prompt"].item()
 
 `direct`、`serve` 默认使用 `--backend baseline`（原 `PI0Pytorch`）；optimized 运行时同时使用 `--project envs/optimized` 和 `--backend optimized`，切换环境及模型实现 `optimized/model.py` 的 `OptimizedPI0Pytorch`。两者复用同一份权重、预处理和后处理。optimized 默认使用 fast-infer，以轻量对象替代 Observation 的 dataclass 类型检查；采样与模型计算不变。TensorRT 使用 `envs/nvidia` 和 `--backend tensorrt --engine PATH`，详见 [NVIDIA TensorRT FP8](#nvidia-tensorrt-fp8)。客户端及 LIBERO 评测脚本的后端由 `serve` 端选择。
 
-默认启动三图 FP8 服务；如需启用两图模式（跳过第三路占位图，前缀 712 token）或切换 PyTorch reference，在同一条启动命令前设置 `IMAGE_COUNT=2` 或 `STAGE_IMPL=reference`。LIBERO 客户端继续发送主相机和腕部图像：
+默认启动三图 FP8 融合单图服务（`IMAGE_COUNT=3`、`PRECISION=fp8`、`FUSED_GRAPH=1`）；如需启用两图模式（跳过第三路占位图，前缀 712 token）、切换 FP8+NVFP4（`PRECISION=nvfp4`：`encode` 保持 FP8，`prefill` FFN 与 `denoise` 全部线性投影走 W4A4 NVFP4）或切换 PyTorch reference，在同一条启动命令前设置对应环境变量。LIBERO 客户端继续发送主相机和腕部图像：
 
 ```bash
+# 三图 FP8 服务（默认）
 uv run --locked --project envs/optimized python scripts/infer.py serve --backend optimized
-# 两图 FP8 服务：
+# 两图 FP8 服务
 IMAGE_COUNT=2 uv run --locked --project envs/optimized python scripts/infer.py serve --backend optimized
+# 两图 FP8+NVFP4 服务（最低延迟）
+PRECISION=nvfp4 IMAGE_COUNT=2 uv run --locked --project envs/optimized python scripts/infer.py serve --backend optimized
 ```
 
 验证 optimized 服务时，按[固定种子闭环测试](#optimized-固定种子闭环测试)启动服务端和客户端。完整环境变量见 [optimized 阶段测试](#optimized-阶段测试)。
@@ -212,6 +215,7 @@ uv run --locked --project envs/libero python scripts/libero_episode.py \
 | `--replan-steps` | `5` | 每次预测后执行的动作数，范围为 `1～10` |
 | `--max-steps` | 按集合确定 | 最大模型控制步数，至少为 1，不包含稳定等待步数 |
 | `--save-observations` | 关闭 | 开启后保存逐步观测，供离线推理回放 |
+| `--save-video` / `--no-save-video` | 开启 | 默认录制双相机 `episode.mp4`；传 `--no-save-video` 跳过 H.264 编码，仅保留 `result.json` 与 `actions.npz` |
 | `--host` / `--port` | `127.0.0.1` / `8000` | 模型服务地址和端口 |
 
 默认最大控制步数沿用 OpenPI 示例：
@@ -231,7 +235,7 @@ uv run --locked --project envs/libero python scripts/libero_episode.py \
 | --- | --- |
 | `result.json` | 任务、初始状态、种子、参数、任务文本、成功与否、停止原因、步数、请求次数、视频帧数和总耗时 |
 | `actions.npz` | `actions` 数组，形状 `(N, 7)`；依次保存实际发送给仿真的动作，包括稳定等待动作 |
-| `episode.mp4` | 完整双相机视频：左侧主相机，右侧手腕相机，分辨率 512×256、20 FPS |
+| `episode.mp4` | 仅开启 `--save-video`（默认）时保存：完整双相机视频，左侧主相机、右侧手腕相机，分辨率 512×256、20 FPS |
 | `observations.npz` | 仅开启 `--save-observations` 时保存，包含逐步模型观测和任务文本 |
 
 `result.json` 中 `stop_reason` 为 `success`、`max_steps`、`error` 或 `interrupted`。`actions.npz` 的 `N` 是实际执行的总动作数：
@@ -276,10 +280,13 @@ np.savez_compressed("data/episode_observation.npz", **observation)
 `scripts/libero_benchmark.py` 复用 `run_episode()` 批量运行任务，使用一条 `tqdm` 进度条显示已完成 episode 数、当前任务/初始状态、已用时间与预计剩余时间，结束后打印集合成功率。ETA 根据实际耗时动态估算，不同任务提前成功的步数不同，因此只作参考。
 
 ```text
+单进程默认（--workers 1）：
 连接一次模型服务 → 选择任务集合 → 为一个任务创建一次仿真环境
 → 依次恢复指定初始状态、调用 run_episode() → 更新计数和进度条
 → 关闭该任务环境、进入下一个任务 → 打印集合成功率并保存汇总
 ```
+
+设置 `--workers N`（`N > 1`）时，父进程通过 `spawn` 启动 `N` 个独立仿真 worker 进程并按最长套件优先动态派发 40 个 `(suite, task_id)` 任务，各 worker 共用同一个 WebSocket 模型服务并实时回传每局结果。
 
 默认沿用官方示例的评测设置：每集合 10 个任务、每任务 50 个初始状态，等待 10 步、每次执行 5 步后重新规划；最大控制步数见前文。每个任务设置一次仿真种子并复用环境，初始状态依次为 `0～49`。正常服务仍使用随机采样。
 
@@ -301,11 +308,22 @@ uv run --locked --project envs/libero python scripts/libero_benchmark.py \
   --output-dir data/benchmarks/smoke
 ```
 
-省略 `--suites` 则运行四个集合，共 2000 个 episode：
+省略 `--suites` 则运行四个集合，共 2000 个 episode（默认单进程串行且逐局录视频）：
 
 ```bash
 uv run --locked --project envs/libero python scripts/libero_benchmark.py \
   --output-dir data/benchmarks/all_suites_seed7
+```
+
+全量 2000 局快速成功率评测（跳过 MP4 编码并启用 4 进程并发共享同一推理服务，约可提速 4×；建议启动并发评测前先运行一次 `infer.py client` 预热服务以完成首次 JIT 编译）：
+
+```bash
+uv run --locked --project envs/libero python scripts/infer.py client \
+  --observation dataset/pi05_libero/libero_spatial/task_00/observation.npz
+
+uv run --locked --project envs/libero python scripts/libero_benchmark.py \
+  --output-dir data/benchmarks/all_suites_seed7 \
+  --workers 4 --no-save-video
 ```
 
 ### 参数
@@ -318,10 +336,12 @@ uv run --locked --project envs/libero python scripts/libero_benchmark.py \
 | `--num-trials` | `50` | 每任务的初始状态数，范围 `1～50`；设为 N 时运行初始状态 `0～N-1` |
 | `--seed` | `7` | 每个任务的仿真种子，不控制服务端模型采样噪声 |
 | `--host` / `--port` | `127.0.0.1` / `8000` | 模型服务地址和端口 |
+| `--save-video` / `--no-save-video` | 开启 | 是否逐局录制 `episode.mp4`；传 `--no-save-video` 跳过 H.264 编码，仅保留 `result.json` 与 `actions.npz` |
+| `--workers` | `1` | 并行 LIBERO 仿真 worker 进程数，共用同一模型服务；`1` 为单进程串行，多核全量评测推荐 `4`（为推理服务与 EGL 调度留足余量） |
 
 ### 结果与统计口径
 
-每个 episode 沿用单次闭环的结果、动作和完整双相机视频；默认不保存完整观测轨迹。目录按任务和初始状态区分：
+每个 episode 沿用单次闭环的结果、动作和可选双相机视频（`--no-save-video` 时不生成 `episode.mp4`）；默认不保存完整观测轨迹。目录按任务和初始状态区分：
 
 ```text
 output_dir/
@@ -331,19 +351,19 @@ output_dir/
       init_00/
         result.json
         actions.npz
-        episode.mp4
+        episode.mp4      # 仅 --save-video（默认）时生成
       init_01/...
     task_01/...
 ```
 
-`summary.json` 每完成一个 episode 更新一次，记录评测参数、计划/完成数量、总计及各任务/集合的成功次数和成功率。`success_rate` 使用百分数（0～100）；成功以 LIBERO 判定为准，达到控制步数上限记为失败。
+`summary.json` 每完成一个 episode 原子更新一次，记录评测参数（含 `save_video`、`workers`）、计划/完成数量、总计及各任务/集合的成功次数和成功率。`success_rate` 使用百分数（0～100）；成功以 LIBERO 判定为准，达到控制步数上限记为失败。
 
 - 集合成功率 = 该集合成功次数 / 完成次数 × 100%。完整集合应完成 500 次。
 - 只选择部分任务或少于 50 个初始状态时，结果标记为 `subset`，不作为完整集合得分。
 - 四个集合均完整评测后，才打印 `Average`：四个集合成功率的算术平均。
 - 异常立即中止，保留已有产物及汇总；`status` 标记为 `error` 或 `interrupted`，不把未完成评测打印为最终成绩。
 
-成功结束时 `status=complete`。评测串行执行，不自动重试失败 episode，不提供断点续跑；再次运行应使用新的输出目录。查看所有参数：
+成功结束时 `status=complete`。默认单进程串行执行（`--workers 1`）；指定 `--workers N` 时基于 `spawn` 启动独立仿真进程，按最长套件（`libero_10`）优先动态派发 40 个相互独立的 `(suite, task_id)` 任务，共享同一 WebSocket 服务（服务端单线程事件循环串行执行 GPU 推理），不改变仿真器物理、重置或随机种子口径。评测不自动重试失败 episode，不提供断点续跑；再次运行应使用新的输出目录。查看所有参数：
 
 ```bash
 uv run --locked --project envs/libero python scripts/libero_benchmark.py --help
@@ -351,7 +371,7 @@ uv run --locked --project envs/libero python scripts/libero_benchmark.py --help
 
 ### optimized 固定种子闭环测试
 
-每种图像数或阶段实现使用新服务进程和独立结果目录。通过 `IMAGE_COUNT`、`STAGE_IMPL`（及可选单段覆盖变量）指定待测配置；终端 1 加载模型后用 `torch.manual_seed(7)` 固定模型采样种子，再启动 WebSocket 服务（以下以三图 `opt_implement` 为例，测两图时改为 `IMAGE_COUNT=2`）。
+每种图像数、精度或阶段实现使用新服务进程和独立结果目录。通过 `IMAGE_COUNT`、`PRECISION`、`STAGE_IMPL`（及可选单段覆盖变量）指定待测配置；终端 1 加载模型后用 `torch.manual_seed(7)` 固定模型采样种子，再启动 WebSocket 服务（以下以三图 FP8 `opt_implement` 为例，测两图或 NVFP4 时设置 `IMAGE_COUNT=2`、`PRECISION=nvfp4`）。
 
 ```bash
 IMAGE_COUNT=3 STAGE_IMPL=opt_implement uv run --locked --project envs/optimized python - <<'PYTHON'
@@ -382,7 +402,7 @@ uv run --locked --project envs/libero python scripts/libero_benchmark.py \
 
 `scripts/infer_latency.py` 测量 `policy.infer()` 的端到端及五阶段延迟。使用对应推理环境、已转换的 PyTorch 权重及仓内固定观测 NPZ；文件读取、模型加载和预热（含首次编译）不计入结果。
 
-`--backend` 选择模型实现。`--mode` 仅适用于 baseline，省略时使用 eager；compile 使用 `max-autotune`，并保留 BF16 中间舍入（`emulate_precision_casts=True`），输出仍可能与 eager 有差异。optimized 和 tensorrt 均不传 `--mode`，显式传入会报错。optimized 日志显示实际阶段实现、图像数和精度：使用任一 FP8 kernel 时标记为 `FP8_mixed`，全 reference 标记为 `selective_BF16/FP32`。
+`--backend` 选择模型实现。`--mode` 仅适用于 baseline，省略时使用 eager；compile 使用 `max-autotune`，并保留 BF16 中间舍入（`emulate_precision_casts=True`），输出仍可能与 eager 有差异。optimized 和 tensorrt 均不传 `--mode`，显式传入会报错。optimized 日志显示实际阶段实现、图像数、精度与 CUDA Graph 模式：全 FP8 标记为 `FP8_mixed`，启用 NVFP4 时标记为 `FP8+NVFP4`，全 reference 标记为 `selective_BF16/FP32`；三阶段融合单图标记为 `graph=fused`，否则为 `graph=per_stage`。
 
 下面默认测试 baseline，依次运行两种模式，避免并发：
 
@@ -396,13 +416,20 @@ uv run --locked python scripts/infer_latency.py \
   --mode compile --log temp/infer-latency-compile.log
 ```
 
-optimized 使用独立环境，不传 `--mode`：
+optimized 使用独立环境，不传 `--mode`（默认 `PRECISION=fp8`、`IMAGE_COUNT=3`、`FUSED_GRAPH=1`）：
 
 ```bash
+# FP8 三图（默认）
 uv run --locked --project envs/optimized python scripts/infer_latency.py \
   --backend optimized \
   --observation dataset/pi05_libero/libero_spatial/task_00/observation.npz \
-  --log temp/infer-latency-optimized.log
+  --log temp/infer-latency-optimized-fp8-img3.log
+
+# FP8+NVFP4 两图
+PRECISION=nvfp4 IMAGE_COUNT=2 uv run --locked --project envs/optimized python scripts/infer_latency.py \
+  --backend optimized \
+  --observation dataset/pi05_libero/libero_spatial/task_00/observation.npz \
+  --log temp/infer-latency-optimized-nvfp4-img2.log
 ```
 
 | 参数 | 默认值 | 含义 |
@@ -453,9 +480,9 @@ uv run --locked python scripts/model_latency.py \
 
 ### optimized 模型
 
-`optimized/model.py` 的 encode、prefill、denoise 默认使用三图 FP8 实现。运行全 PyTorch reference 时，设置 `export STAGE_IMPL=reference`，再用 `IMAGE_COUNT=2` 或 `IMAGE_COUNT=3` 启动 optimized 服务、`scripts/infer_latency.py --backend optimized` 或 `python -m optimized.model_latency`。省略图像数时使用三图。分段选择与环境变量见 [optimized 阶段测试](#optimized-阶段测试)，固定种子闭环命令见 [optimized 固定种子闭环测试](#optimized-固定种子闭环测试)。
+`optimized/model.py` 的 encode、prefill、denoise 默认使用三图 FP8 融合单图实现（`IMAGE_COUNT=3`、`PRECISION=fp8`、`FUSED_GRAPH=1`）。可通过 `PRECISION=nvfp4` 启用 FP8+NVFP4，或设置 `export STAGE_IMPL=reference` 运行全 PyTorch reference，再搭配 `IMAGE_COUNT=2` 或 `3` 启动 optimized 服务、`scripts/infer_latency.py --backend optimized` 或 `python -m optimized.model_latency`。省略图像数时使用三图。分段选择与环境变量见 [optimized 阶段测试](#optimized-阶段测试)，固定种子闭环命令见 [optimized 固定种子闭环测试](#optimized-固定种子闭环测试)。
 
-`optimized.model_latency` 按当前选用的阶段实现测量 `policy._sample_actions`，四阶段划分、输出和计时参数同上。此入口没有 `--backend` 和 `--mode` 参数。
+`optimized.model_latency` 按当前选用的阶段实现测量 `policy._sample_actions`，四阶段划分、输出和计时参数同上。此入口没有 `--backend` 和 `--mode` 参数。在默认 `FUSED_GRAPH=1` 下，`model_total` 测量三阶段零拷贝融合单图总耗时，进入四阶段 `breakdown` 时会自动回退为分段钩子同步计时。
 
 ```bash
 uv run --locked --project envs/optimized python -m optimized.model_latency \
@@ -496,23 +523,22 @@ IMAGE_COUNT=2 uv run --locked python scripts/model_dump.py \
 
 `scripts/eval_cosine.py` 在 `dataset/pi05_libero` 的 40 份固定观测上，按与 `scripts/model_dump.py` 完全一致的确定性噪声派生规则（基础种子 7 + 样本 ID SHA-256），测量各后端 `policy.infer()` 输出的 `[10, 7]` 最终动作相对 OpenPI PyTorch BF16 eager 的余弦相似度与最大绝对误差。
 
-由于三个后端位于不同的 `uv` 环境，跨环境对比时可直接使用仓内预存的 40 组 baseline 参考动作 `dataset/pi05_libero/baseline_actions.npz`（`--pack fast` 无需 `model.safetensors` 即可直接评测），或在根目录环境自行重新导出后再分别对比：
+由于三个后端位于不同的 `uv` 环境，跨环境对比时可直接使用仓内预存的 40 组 baseline 参考动作 `dataset/pi05_libero/baseline_actions.npz`（`--pack fast/nvfp4/all` 均无需 `model.safetensors` 即可直接评测），或在根目录环境自行重新导出后再分别对比：
 
 ```bash
 # 1. 可选：从零重导 baseline eager 参考动作（快速体验可直接复用 dataset/pi05_libero/baseline_actions.npz）
 uv run --locked python scripts/eval_cosine.py \
   --backend baseline --save-actions temp/baseline_actions.npz
 
-# 2. 评测 ThorInfer FP8（三图 / 两图 opt_implement）
-IMAGE_COUNT=3 STAGE_IMPL=opt_implement \
-  uv run --locked --project envs/optimized python scripts/eval_cosine.py \
-  --backend optimized --reference dataset/pi05_libero/baseline_actions.npz \
-  --output-json temp/cosine_optimized_img3.json
-
-IMAGE_COUNT=2 STAGE_IMPL=opt_implement \
-  uv run --locked --project envs/optimized python scripts/eval_cosine.py \
-  --backend optimized --reference dataset/pi05_libero/baseline_actions.npz \
-  --output-json temp/cosine_optimized_img2.json
+# 2. 评测 ThorInfer FP8（三图 / 两图）与 FP8+NVFP4（三图 / 两图）
+for prec in fp8 nvfp4; do
+  for img in 3 2; do
+    PRECISION=$prec IMAGE_COUNT=$img STAGE_IMPL=opt_implement \
+      uv run --locked --project envs/optimized python scripts/eval_cosine.py \
+      --backend optimized --reference dataset/pi05_libero/baseline_actions.npz \
+      --output-json "temp/cosine_optimized_${prec}_img${img}.json"
+  done
+done
 
 # 3. 评测 NVIDIA TensorRT FP8
 uv run --locked --project envs/nvidia python scripts/eval_cosine.py \
@@ -522,7 +548,7 @@ uv run --locked --project envs/nvidia python scripts/eval_cosine.py \
   --output-json temp/cosine_tensorrt.json
 ```
 
-省略 `--reference` 且 `--backend` 不为 `baseline` 时：若 `model.safetensors` 存在，脚本会在当前环境内同进程运行一次 baseline eager 作为参考；若 `model.safetensors` 不存在且为默认 `seed=7, num_steps=10`，脚本会自动回退使用 `dataset/pi05_libero/baseline_actions.npz`。可通过 `--case-ids` 选择部分样本，通过 `--output-json` 保存逐样本、分套件统计及实际运行的 `IMAGE_COUNT` / `STAGE_IMPL` 配置。
+省略 `--reference` 且 `--backend` 不为 `baseline` 时：若 `model.safetensors` 存在，脚本会在当前环境内同进程运行一次 baseline eager 作为参考；若 `model.safetensors` 不存在且为默认 `seed=7, num_steps=10`，脚本会自动回退使用 `dataset/pi05_libero/baseline_actions.npz`。可通过 `--case-ids` 选择部分样本，通过 `--output-json` 保存逐样本、分套件统计及实际运行的 `IMAGE_COUNT`、`PRECISION` / `<STAGE>_PRECISION` 与 `STAGE_IMPL` 配置。
 
 ## optimized 阶段测试
 
@@ -531,33 +557,43 @@ uv run --locked --project envs/nvidia python scripts/eval_cosine.py \
 | 环境变量 | 可选值 | 未设置时 | 生效范围与作用 |
 | --- | --- | --- | --- |
 | `IMAGE_COUNT` | `2`、`3` | `3` | optimized policy、dump 与阶段测试的输入图数。两图使用主相机和腕部相机（prefix 长度 712），三图追加占位图（968）。离线数据目录分别为 `images_2/` 和 `images_3/`。 |
+| `PRECISION` | `fp8`、`nvfp4` | `fp8` | optimized 阶段共用的量化精度模式。`fp8` 下全三阶段走 FP8；`nvfp4` 下 `prefill`（FFN W4A4 + Attn FP8）与 `denoise`（全投影 W4A4）加载 NVFP4 权重，`encode` 自动保持 `fp8`。 |
+| `ENCODE_PRECISION` | `fp8` | 继承 `PRECISION` | 仅覆盖 encode 精度（当前 `encode` 仅支持 `fp8`，显式设为 `nvfp4` 会校验报错）。 |
+| `PREFILL_PRECISION` | `fp8`、`nvfp4` | 继承 `PRECISION` | 仅覆盖 prefill 精度，优先级高于 `PRECISION`。 |
+| `DENOISE_PRECISION` | `fp8`、`nvfp4` | 继承 `PRECISION` | 仅覆盖 denoise 精度，优先级高于 `PRECISION`。 |
 | `STAGE_IMPL` | `reference`、`opt_implement` | `opt_implement` | optimized policy 三个阶段共用的实现选择。 |
 | `ENCODE_IMPL` | 同上 | 继承 `STAGE_IMPL` | 只覆盖 encode。 |
 | `PREFILL_IMPL` | 同上 | 继承 `STAGE_IMPL` | 只覆盖 prefill。 |
 | `DENOISE_IMPL` | 同上 | 继承 `STAGE_IMPL` | 只覆盖 denoise。 |
+| `FUSED_GRAPH` | `0` 关、`1` 开 | `1`（开） | 控制全三阶段推理编排：当三阶段均用 `opt_implement` 且未插桩阶段钩子时，`1` 启用三阶段零拷贝单 CUDA Graph 融合；`0` 退回三段独立 CUDA Graph。 |
+| `GC_FREEZE` | `0` / `false` / `no` / `off` 关，`1` 开 | `1`（开） | 在 `packed-only` 模式且全三阶段使用 `opt_implement` 时（无论 `FUSED_GRAPH=1` 还是 `0`），首次推理完成后执行一次 `gc.collect()` 并调用 `gc.freeze()` 冻结常驻对象，消除推理循环中的 Python GC 长尾抖动。 |
 | `PDL` | `0` 关、`1` 开 | `1`（开） | 控制三个阶段的 `opt_implement` 中支持 PDL（Programmatic Dependent Launch）的 kernel。显式设置优先于 `config["pdl"]`。 |
 | `L2_PREFETCH` | `0` 关、`1` 开 | `1`（开） | 仅用于 denoise 的 `opt_implement`。统一控制全部跨算子 L2 预取（`LN1 -> QKV`、`QKV -> Joint` 前缀 KV、`Joint -> FC1`、`LN2 -> FC1`）。显式设置优先于 `config["l2_prefetch"]`。 |
 
 ### 阶段测试命令
 
-三个阶段的 `test.py` 默认读取 `libero_spatial/task_00` 中与 `IMAGE_COUNT` 对应的回归样本（`images_3/` 或 `images_2/`，可通过 `scripts/download_weights.py --pack full` / `--pack fixtures` 拉取或由 `scripts/model_dump.py` 本地导出）。在仓库根目录按顺序执行以下命令，分别测试三图与两图下 encode、prefill 和 denoise 的优化实现：
+三个阶段的 `test.py` 默认读取 `libero_spatial/task_00` 中与 `IMAGE_COUNT` 对应的回归样本（`images_3/` 或 `images_2/`，可通过 `scripts/download_weights.py --pack full` / `--pack fixtures` 拉取或由 `scripts/model_dump.py` 本地导出）。在仓库根目录按顺序执行以下命令，分别测试三图与两图下 FP8 与 NVFP4 阶段优化实现：
 
 ```bash
-# 三图（IMAGE_COUNT=3，默认）
-for stage in encode prefill denoise; do
-  IMAGE_COUNT=3 uv run --locked --project envs/optimized python -m "optimized.${stage}.test" \
-    --candidate "optimized.${stage}.opt_implement:${stage}" --mode action_cosine
+# 全三阶段 FP8（三图 & 两图）
+for img in 3 2; do
+  for stage in encode prefill denoise; do
+    PRECISION=fp8 IMAGE_COUNT=$img uv run --locked --project envs/optimized python -m "optimized.${stage}.test" \
+      --candidate "optimized.${stage}.opt_implement:${stage}" --mode action_cosine
+  done
 done
 
-# 两图（IMAGE_COUNT=2）
-for stage in encode prefill denoise; do
-  IMAGE_COUNT=2 uv run --locked --project envs/optimized python -m "optimized.${stage}.test" \
-    --candidate "optimized.${stage}.opt_implement:${stage}" --mode action_cosine
+# prefill & denoise NVFP4（三图 & 两图；encode 固定 FP8）
+for img in 3 2; do
+  for stage in prefill denoise; do
+    PRECISION=nvfp4 IMAGE_COUNT=$img uv run --locked --project envs/optimized python -m "optimized.${stage}.test" \
+      --candidate "optimized.${stage}.opt_implement:${stage}" --mode action_cosine
+  done
 done
 ```
 
 - `--candidate module:function` 指定候选实现。省略时使用预存阶段输出，只报告 reference 耗时。
-- 默认模式 `action_cosine` 比较最终的 `[10, 7]` 动作。候选动作与同输入 reference、预存 baseline 的两组 cosine 都须达到阈值（FP8 默认 `0.9995`）。
+- 默认模式 `action_cosine` 比较最终的 `[10, 7]` 动作。候选动作与同输入 reference、预存 baseline 的两组 cosine 都须达到阈值（默认 `0.9995`，单阶段 FP8 与 NVFP4 在 `task_00` 上均可直接通过；若在更宽样本上放宽 NVFP4 门槛可显式传入 `--min-cosine 0.995`）。
 - `--mode elementwise` 和 `--mode l2` 比较阶段输出（仅用于数值差异诊断）。denoise 默认测试完整 10 步循环，只有这两种模式支持用 `--step` 测单步。
 - 支持单次权重加载下的多轮重复与多配置对比，省去重复模型冷加载：
   - `--repeat 2 --cooldown 30`：间隔 30 秒连测两轮并输出 `Mean candidate_ms`；

@@ -10,6 +10,7 @@ import tyro
 
 from optimized.policy import IMAGE_COUNT, dump_dir
 from optimized.model import stage_weights as bind_weights
+from optimized.utils.precision import resolve_denoise_precision
 from optimized.utils.benchmark import (
     evaluate,
     iter_stage_test_runs,
@@ -135,7 +136,8 @@ def main(
         "l2": [("diff_max", "diff_max", ".6g")],
     }[mode] + [("ref_ms", "ref_ms", ".3f"), ("candidate_ms", "candidate_ms", ".3f"),
               ("speedup", "speedup", ".2f")]
-    print(f"{reference.__name__} | suite={suite} | image_count={IMAGE_COUNT} | candidate={candidate} | cases=1 | mode={mode} | {thresholds[mode]}\n", flush=True)
+    precision = resolve_denoise_precision()
+    print(f"{reference.__name__} | suite={suite} | image_count={IMAGE_COUNT} | precision={precision} | candidate={candidate} | cases=1 | mode={mode} | {thresholds[mode]}\n", flush=True)
     print(f"{'case':<24}  {'status':<6}  " + "  ".join(f"{label:>16}" for _, label, _ in columns), flush=True)
 
     eval_once = partial(

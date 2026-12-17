@@ -1,7 +1,7 @@
 # Copyright (c) 2026 JL Zhan.
 # SPDX-License-Identifier: Apache-2.0
 
-"""AdaRMSNorm with FP8 quantization and downstream weight L2 prefetch."""
+"""Shared AdaRMSNorm with FP8 quantization (or BF16 final norm) and downstream weight L2 prefetch."""
 
 from triton.experimental import gluon as g
 from triton.experimental.gluon import language as gl

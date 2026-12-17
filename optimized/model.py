@@ -5,6 +5,7 @@ Keep checkpoint names and inference boundaries compatible with the baseline.
 Backbone modules are reused; training and pi0-only paths are excluded.
 """
 
+import gc
 from importlib import import_module
 import json
 import math
@@ -26,6 +27,8 @@ from openpi.models_pytorch.preprocessing_pytorch import IMAGE_KEYS, IMAGE_RESOLU
 from openpi.shared import image_tools
 
 from optimized.policy import IMAGE_COUNT
+from optimized.utils.fused_graph import resolve_fused_graph
+from optimized.utils.precision import packed_weights_spec, resolve_stage_precision
 
 
 PACKED_STAGES = ("encode", "prefill", "denoise")
@@ -37,15 +40,17 @@ def _is_opt_implementation(stage, implementation):
 
 def has_packed_weights(checkpoint):
     checkpoint = Path(checkpoint)
-    return all((checkpoint / f"{stage}_opt.safetensors").is_file() for stage in PACKED_STAGES)
+    return all((checkpoint / packed_weights_spec(stage)[0]).is_file() for stage in PACKED_STAGES)
 
 
 def can_load_packed_only(checkpoint):
     """Return True when all three stages use opt_implement and all packed stage weights exist."""
     full_model = os.environ.get("PROFILE_FULL_MODEL", "").strip().lower() in ("1", "true", "yes", "on")
-    if full_model or not has_packed_weights(checkpoint):
+    if full_model:
         return False
-    return all(_is_opt_implementation(stage, _select_stage(stage)) for stage in PACKED_STAGES)
+    if not all(_is_opt_implementation(stage, _select_stage(stage)) for stage in PACKED_STAGES):
+        return False
+    return has_packed_weights(checkpoint)
 
 
 def _check_image_count(stage, implementation):
@@ -55,12 +60,19 @@ def _check_image_count(stage, implementation):
             raise ValueError(f"{stage} opt_implement supports IMAGE_COUNT in {supported}, got {IMAGE_COUNT}")
 
 
+def _check_precision(stage, implementation):
+    if _is_opt_implementation(stage, implementation):
+        supported = getattr(implementation, "SUPPORTED_PRECISIONS", ("fp8",))
+        resolve_stage_precision(stage, supported=supported)
+
+
 def _select_stage(stage):
     choice = os.environ.get(f"{stage.upper()}_IMPL", os.environ.get("STAGE_IMPL", "opt_implement"))
     if choice not in ("reference", "opt_implement"):
         raise ValueError(f"{stage.upper()}_IMPL must be reference or opt_implement, got {choice!r}")
     implementation = getattr(import_module(f"optimized.{stage}.{choice}"), stage)
     _check_image_count(stage, implementation)
+    _check_precision(stage, implementation)
     return implementation
 
 
@@ -70,6 +82,7 @@ def stage_weights(model, stage, implementation):
     is_opt = _is_opt_implementation(stage, implementation)
     is_ref = module == f"optimized.{stage}.reference"
     _check_image_count(stage, implementation)
+    _check_precision(stage, implementation)
     if getattr(model, "_packed_only", False):
         if not is_opt:
             raise RuntimeError(
@@ -100,20 +113,25 @@ def stage_weights(model, stage, implementation):
                 for name in ("action_in_proj", "action_out_proj", "time_mlp_in", "time_mlp_out"):
                     weights.update({f"{name}.{key}": value for key, value in getattr(model, name).state_dict().items()})
     if not is_ref:
-        packed = model._packed_weights.get(stage)
+        precision = resolve_stage_precision(
+            stage, supported=getattr(implementation, "SUPPORTED_PRECISIONS", None),
+        )
+        cache_key = (stage, precision)
+        packed = model._packed_weights.get(cache_key)
         if packed is None:
-            packed = _load_packed_weights(model._checkpoint_dir, stage, model.action_in_proj.weight.device)
-            model._packed_weights[stage] = packed
+            packed = _load_packed_weights(
+                model._checkpoint_dir, stage, model.action_in_proj.weight.device, precision=precision,
+            )
+            model._packed_weights[cache_key] = packed
         if is_opt:
             return packed, config
         weights.update(packed)
     return weights, config
 
 
-def _load_packed_weights(checkpoint, stage, device):
-    path = Path(checkpoint) / f"{stage}_opt.safetensors"
-    version = 1 if stage == "prefill" else 2
-    format_name = f"{stage}_static_v{version}"
+def _load_packed_weights(checkpoint, stage, device, *, precision=None):
+    filename, format_name = packed_weights_spec(stage, precision)
+    path = Path(checkpoint) / filename
     with safe_open(path, framework="pt", device=str(device)) as artifact:
         if (artifact.metadata() or {}).get("format") != format_name:
             raise ValueError(f"Regenerate {path} with ckpt_trans.py for {format_name}")
@@ -153,13 +171,20 @@ def _stage_config_from_checkpoint(checkpoint, stage):
 def load_stage_weights(checkpoint, stage, implementation, *, device="cuda"):
     """Load packed weights directly for opt-only implementations, else fall back to the full policy."""
     _check_image_count(stage, implementation)
+    _check_precision(stage, implementation)
     module = getattr(implementation, "__module__", None)
     is_opt = module == f"optimized.{stage}.opt_implement"
     packed_only = is_opt or bool(getattr(implementation, "PACKED_WEIGHTS_ONLY", False))
     full_model = os.environ.get("PROFILE_FULL_MODEL", "").strip().lower() in ("1", "true", "yes", "on")
     if packed_only and not full_model:
         checkpoint = Path(checkpoint)
-        return _load_packed_weights(checkpoint, stage, device), _stage_config_from_checkpoint(checkpoint, stage)
+        precision = resolve_stage_precision(
+            stage, supported=getattr(implementation, "SUPPORTED_PRECISIONS", None),
+        )
+        return (
+            _load_packed_weights(checkpoint, stage, device, precision=precision),
+            _stage_config_from_checkpoint(checkpoint, stage),
+        )
     from optimized.utils.benchmark import load_stage_policy
 
     model = load_stage_policy(checkpoint)._model
@@ -198,6 +223,8 @@ class OptimizedPI0Pytorch(nn.Module):
         self.config = config
         self.pi05 = config.pi05
         self._packed_only = packed_only
+        self._fused_runner = None
+        self._gc_frozen = False
         self.register_buffer("_device_anchor", torch.empty(0), persistent=False)
 
         if not packed_only:
@@ -223,13 +250,15 @@ class OptimizedPI0Pytorch(nn.Module):
         super()._apply(fn, recurse=recurse)
         self._packed_weights = {}
         self._stage_weights = {}
+        self._fused_runner = None
         if not hasattr(self, "_checkpoint_dir"):
             return self
         if self._packed_only:
             device = self._device_anchor.device
             for stage in PACKED_STAGES:
-                packed = _load_packed_weights(self._checkpoint_dir, stage, device)
-                self._packed_weights[stage] = packed
+                precision = resolve_stage_precision(stage)
+                packed = _load_packed_weights(self._checkpoint_dir, stage, device, precision=precision)
+                self._packed_weights[(stage, precision)] = packed
                 self._stage_weights[stage] = (packed, _stage_config_from_checkpoint(self._checkpoint_dir, stage))
             return self
         self._stage_weights = {
@@ -241,15 +270,72 @@ class OptimizedPI0Pytorch(nn.Module):
     def stage_implementations(self):
         return {"encode": self.ENCODE_IMPL, "prefill": self.PREFILL_IMPL, "denoise": self.DENOISE_IMPL}
 
+    def _can_use_fused_graph(self, num_steps=10) -> bool:
+        """Return True when all three opt_implement stages can run inside one zero-copy CUDA Graph."""
+        if not resolve_fused_graph():
+            return False
+        if self.config.pytorch_compile_mode is not None or num_steps != 10:
+            return False
+        # Instance-level overrides (e.g. optimized/model_latency.py breakdown hooks) require per-stage dispatch.
+        if any(stage in self.__dict__ for stage in PACKED_STAGES):
+            return False
+        return all(_is_opt_implementation(stage, fn) for stage, fn in self.stage_implementations().items())
+
+    def _maybe_freeze_gc(self) -> None:
+        """Freeze long-lived imported/JIT objects out of Gen-2 GC after initial capture."""
+        if self._gc_frozen or not self._packed_only:
+            return
+        if os.environ.get("GC_FREEZE", "1").strip().lower() in ("0", "false", "no", "off"):
+            self._gc_frozen = True
+            return
+        if not all(_is_opt_implementation(stage, fn) for stage, fn in self.stage_implementations().items()):
+            self._gc_frozen = True
+            return
+        gc.collect()
+        gc.freeze()
+        self._gc_frozen = True
+
+    def _sample_actions_fused(self, images, img_masks, lang_tokens, lang_masks, noise, num_steps) -> Tensor:
+        from optimized.fused_runner import FusedGraphRunner, build_fused_signature
+
+        enc_cfg = self._stage_weights["encode"][1]
+        pre_cfg = self._stage_weights["prefill"][1]
+        den_cfg = self._stage_weights["denoise"][1]
+        signature, resolved = build_fused_signature(
+            images, img_masks, lang_tokens, lang_masks, noise, num_steps,
+            enc_cfg, pre_cfg, den_cfg,
+        )
+        runner = self._fused_runner
+        if runner is None or not runner.matches(self._stage_weights, signature, images[0].device):
+            self._fused_runner = None
+            runner = FusedGraphRunner(
+                images, img_masks, lang_tokens, lang_masks, noise, num_steps,
+                self._stage_weights, signature, resolved,
+            )
+            self._fused_runner = runner
+        else:
+            runner.update_inputs(images, img_masks, lang_tokens, lang_masks, noise)
+        return runner.replay()
+
     def execution_description(self):
         stages = self.stage_implementations()
-        modules = [fn.__module__ if fn else "original" for fn in stages.values()]
-        precision = "selective_BF16/FP32"
-        if any(module.endswith(".opt_implement") for module in modules):
+        opt_precisions = {
+            stage: resolve_stage_precision(
+                stage, supported=getattr(fn, "SUPPORTED_PRECISIONS", ("fp8",)),
+            )
+            for stage, fn in stages.items()
+            if fn is not None and _is_opt_implementation(stage, fn)
+        }
+        if not opt_precisions:
+            precision = "selective_BF16/FP32"
+        elif "nvfp4" in opt_precisions.values():
+            precision = "FP8+NVFP4"
+        else:
             precision = "FP8_mixed"
         names = " ".join(f"{stage}={fn.__module__}:{fn.__name__}" if fn else f"{stage}=original"
                          for stage, fn in stages.items())
-        return f"image_count={IMAGE_COUNT} mode=eager precision={precision} {names}"
+        graph = "fused" if self._can_use_fused_graph() else "per_stage"
+        return f"image_count={IMAGE_COUNT} mode=eager precision={precision} graph={graph} {names}"
 
     def prepare(self, observation):
         """Prepare images in the baseline order, retaining their input layout."""
@@ -346,6 +432,12 @@ class OptimizedPI0Pytorch(nn.Module):
         # Prepare.
         images, img_masks, lang_tokens, lang_masks, state = self.prepare(observation)
 
+        if self._can_use_fused_graph(num_steps):
+            actions = self._sample_actions_fused(images, img_masks, lang_tokens, lang_masks, noise, num_steps)
+            if not self._gc_frozen:
+                self._maybe_freeze_gc()
+            return actions
+
         # Encode.
         prefix_embs, prefix_pad_masks, prefix_att_masks = self.encode(images, img_masks, lang_tokens, lang_masks)
 
@@ -353,7 +445,10 @@ class OptimizedPI0Pytorch(nn.Module):
         past_key_values = self.prefill(prefix_embs, prefix_pad_masks, prefix_att_masks)
 
         # Denoise.
-        return self.denoise(device, state, prefix_pad_masks, past_key_values, noise, num_steps)
+        actions = self.denoise(device, state, prefix_pad_masks, past_key_values, noise, num_steps)
+        if not self._gc_frozen:
+            self._maybe_freeze_gc()
+        return actions
 
     def prefill(self, prefix_embs, prefix_pad_masks, prefix_att_masks):
         """Build prefix attention masks and positions, then return the KV cache."""

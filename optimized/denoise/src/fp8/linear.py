@@ -1,9 +1,9 @@
 # Modifications Copyright (c) 2026 JL Zhan.
 # Copyright (c) 2025 - 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: BSD-3-Clause
-# See ../../THIRD_PARTY_NOTICES.txt
+# See ../../../THIRD_PARTY_NOTICES.txt
 
-"""Single-CTA small-M FP8 W @ X.T base class and gated-residual projection."""
+"""FP8 single-CTA small-M GEMM base class and gated-residual projection for denoise O and FC2."""
 
 import cuda.bindings.driver as cuda
 import cutlass
@@ -15,8 +15,8 @@ from cutlass.cute.nvgpu import cpasync, tcgen05
 from cutlass.pipeline import pipeline_init_arrive, pipeline_init_wait
 from cutlass.utils import LayoutEnum
 
-from optimized.denoise.src.constants import SUFFIX_TOKENS
-from optimized.denoise.src.cute_utils import RN, UnalignedNamedBarrier, make_fake_tensor_like
+from optimized.denoise.src.constants import HIDDEN_SIZE, SUFFIX_TOKENS
+from optimized.denoise.src.cute_utils import RN, WarpGroupBarrier, make_fake_tensor_like
 
 
 class LinearKernel:
@@ -39,8 +39,10 @@ class LinearKernel:
         self.early_ld_k = early_ld_k
 
     @cute.jit
-    def __call__(self, x: cute.Tensor, weight: cute.Tensor,
-                 out: cute.Tensor, stream: cuda.CUstream, epilogue_args):
+    def __call__(
+        self, x: cute.Tensor, weight: cute.Tensor,
+        out: cute.Tensor, stream: cuda.CUstream, epilogue_args,
+    ):
         mma = blackwell.make_trivial_tiled_mma(
             x.element_type, x.element_type,
             tcgen05.OperandMajorMode.K, tcgen05.OperandMajorMode.K,
@@ -71,10 +73,12 @@ class LinearKernel:
         )
 
     @cute.kernel
-    def kernel(self, mma: cute.TiledMma, atom_a: cute.CopyAtom, a: cute.Tensor,
-               atom_b: cute.CopyAtom, b: cute.Tensor,
-               out: cute.Tensor, cluster: cute.Layout,
-               sa: cute.ComposedLayout, sb: cute.ComposedLayout, epilogue_args):
+    def kernel(
+        self, mma: cute.TiledMma, atom_a: cute.CopyAtom, a: cute.Tensor,
+        atom_b: cute.CopyAtom, b: cute.Tensor,
+        out: cute.Tensor, cluster: cute.Layout,
+        sa: cute.ComposedLayout, sb: cute.ComposedLayout, epilogue_args,
+    ):
         @cute.struct
         class Storage:
             operands: cute.struct.MemRange[cutlass.Int64, 2 * self.stages]
@@ -101,7 +105,7 @@ class LinearKernel:
         if tid == 0:
             cute.arch.mbarrier_init(storage.accumulator.ptr, 1)
             cute.arch.mbarrier_init_fence()
-        barrier = UnalignedNamedBarrier(barrier_id=1, num_threads=160)
+        barrier = WarpGroupBarrier(barrier_id=1, num_threads=160)
         tmem = utils.TmemAllocator(
             storage.tmem_pointer.ptr, barrier_for_retrieve=barrier,
             allocator_warp_id=0, is_two_cta=False, num_allocated_columns=0,
@@ -193,7 +197,7 @@ class LinearKernel:
                 channel_tile, extra, out,
             )
         # Wait for the TMA tail and TMEM readers before free().
-        UnalignedNamedBarrier(barrier_id=2, num_threads=192).arrive_and_wait()
+        WarpGroupBarrier(barrier_id=2, num_threads=192).arrive_and_wait()
         if warp < 4:
             tmem.free(tmem.retrieve_ptr(cutlass.Float32))
 
@@ -207,11 +211,11 @@ class LinearKernel:
 
 
 class ResidualLinear(LinearKernel):
-    """Out-of-place gated residual projection for O and FC2."""
+    """Out-of-place gated-residual FP8 projection for denoise O and FC2."""
 
     def __init__(self, k, channel_tile, pdl, *, w5_only_pdl_wait=False, early_ld_k=-1):
         super().__init__(
-            1024, k, channel_tile=channel_tile, pdl=pdl,
+            HIDDEN_SIZE, k, channel_tile=channel_tile, pdl=pdl,
             w5_only_pdl_wait=w5_only_pdl_wait, early_ld_k=early_ld_k,
         )
 
@@ -247,7 +251,7 @@ def project_gated_residual(
     x, weight, gate, *, accum_dequant_scale, residual, out, channel_tile, pdl=True,
     w5_only_pdl_wait=False, early_ld_k=-1,
 ):
-    """Write the gated projection plus the input residual to a distinct BF16 output."""
+    """Write the gated FP8 projection plus the input residual to a distinct BF16 output."""
     k = weight.shape[1]
     key = (k, channel_tile, x.device, pdl, w5_only_pdl_wait, early_ld_k)
     if key not in _residual_plans:
